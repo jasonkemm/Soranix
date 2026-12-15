@@ -82,6 +82,10 @@ public class CarTest {
         assertEquals(Arrays.asList("https://a", "https://b", "https://c", "https://d"), c.getQueryParameters("u"));
         assertEquals("https://a", CarItems.icon(j("{covers:['https://a','http://b']}"), PKG).toString());
         assertEquals("android.resource://" + PKG + "/drawable/car_soranix", CarItems.icon(j("{}"), PKG).toString());
+        Uri tile = CarItems.icon(j("{tile:{name:'Plex', color:'#E5A00D'}}"), PKG);
+        assertEquals("/t", tile.getPath());
+        assertEquals("Plex", tile.getQueryParameter("name"));
+        assertEquals("E5A00D", tile.getQueryParameter("color"));
         assertNull("no picture at all", CarItems.of(j("{items:[{id:'tab:favs',title:'Favorites',browsable:true,noIcon:true}]}"), PKG).get(0).getDescription().getIconUri());
     }
 
@@ -237,6 +241,23 @@ public class CarTest {
         assertEquals(Color.BLUE, out.getPixel(CarArt.SIZE - 10, 10));
         assertEquals(0xFF111111, out.getPixel(10, CarArt.SIZE - 10));   // (a cover missing: dark)
         assertEquals(Color.RED, out.getPixel(CarArt.SIZE - 10, CarArt.SIZE - 10));
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void aServicesTileSmallIconItsNameItsColour() throws Exception {
+        Bitmap icon = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888); icon.eraseColor(Color.WHITE);
+        Bitmap t = CarArt.tile(icon, "Plex", CarArt.color("E5A00D"));
+        assertEquals(CarArt.SIZE, t.getWidth());
+        assertEquals(0xFF111111, t.getPixel(CarArt.SIZE / 2, CarArt.SIZE / 10 + 20));   // (dark above the icon)
+        assertEquals(Color.WHITE, t.getPixel(CarArt.SIZE / 2, (int) (CarArt.SIZE * 0.24f) + CarArt.SIZE / 8));   // (the small icon)
+        assertEquals("the icon is small (a quarter): dark beside it", 0xFF111111, t.getPixel(CarArt.SIZE / 2 - CarArt.SIZE / 4, (int) (CarArt.SIZE * 0.3f)));
+        boolean named = false;
+        for (int x = 0; x < CarArt.SIZE && !named; x++) for (int y = (int) (CarArt.SIZE * 0.6f); y < CarArt.SIZE * 0.74f; y++) if (t.getPixel(x, y) == CarArt.color("E5A00D")) { named = true; break; }
+        assertTrue("the name, in the service's colour", named);
+        assertEquals(0xFF33FF33, CarArt.color("nope"));
+        CarArt p = org.robolectric.Robolectric.setupContentProvider(CarArt.class, PKG + ".carart");
+        try (android.os.ParcelFileDescriptor fd = p.openFile(CarArt.tileUri(PKG, "Plex", "#E5A00D"), "r")) { assertTrue(fd.getStatSize() > 0); }
+        try { p.openFile(Uri.parse("content://" + PKG + ".carart/t?name=x&color=zzz"), "r"); fail("a colour only"); } catch (java.io.FileNotFoundException expected) { }
     }
 
     @Test public void onlyCoversTheCarWasGivenAreFetched() throws Exception {

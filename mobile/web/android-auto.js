@@ -13,7 +13,10 @@
   const cmd = (name, value) => window.remoteCommand(name, value);
   const current = () => (window.YT?.on ? YT.svc : 'spotify');
 
-  const row = it => ({ id: 'item:' + it.key, title: it.name || svcName(it.svc), sub: svcName(it.svc) + ' · ' + t(KIND[it.kind] || it.kind), img: it.img || '', covers: it.covers || [] });
+  // (a list with no cover nor songs' covers yet: a tile with the service's name in its colour)
+  const color = svc => (svc === 'spotify' ? '#1DB954' : (typeof WEB === 'object' && WEB[svc]?.logoColor) || '#33FF33');
+  const row = it => ({ id: 'item:' + it.key, title: it.name || svcName(it.svc), sub: svcName(it.svc) + ' · ' + t(KIND[it.kind] || it.kind), img: it.img || '', covers: it.covers || [],
+    tile: { name: svcName(it.svc), color: color(it.svc) } });
   const likedOf = svc => ({ key: `${svc}:liked:liked`, svc, kind: 'liked', id: 'liked', name: info(svc)?.liked || '' });
 
   async function list(id) {

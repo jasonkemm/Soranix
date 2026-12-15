@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * A list's cover in the car, when it has none of its own: its first four songs' covers as one
  * picture, 2x2 (Android Auto takes one picture per item). content://<app>.carart/c?u=..&u=..
+ * None known yet: a dark tile, a small Soranix icon and the service's name in its colour
+ * (content://<app>.carart/t?name=Plex&color=E5A00D; drawn here, nothing fetched).
  * Only covers the page gave the car are fetched (CarItems asked for them), https only; each
  * collage is made once and kept in the app's cache.
  */
@@ -36,6 +38,34 @@ public class CarArt extends ContentProvider {
         Uri.Builder b = new Uri.Builder().scheme("content").authority(pkg + ".carart").path("c");
         for (String c : covers) { allowed.add(c); b.appendQueryParameter("u", c); }
         return b.build();
+    }
+
+    static Uri tileUri(String pkg, String name, String color) {
+        return new Uri.Builder().scheme("content").authority(pkg + ".carart").path("t")
+                .appendQueryParameter("name", name).appendQueryParameter("color", color.replace("#", "")).build();
+    }
+
+    /** The tile: dark, a small Soranix icon above the service's name, both in the service's colour. */
+    static Bitmap tile(Bitmap icon, String name, int color) {
+        Bitmap out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawColor(0xFF111111);
+        android.graphics.Paint frame = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        frame.setStyle(android.graphics.Paint.Style.STROKE); frame.setStrokeWidth(SIZE / 50f); frame.setColor(color);
+        c.drawRoundRect(SIZE * 0.04f, SIZE * 0.04f, SIZE * 0.96f, SIZE * 0.96f, SIZE * 0.06f, SIZE * 0.06f, frame);
+        int s = SIZE / 4;   // (small: a quarter of the tile)
+        if (icon != null) c.drawBitmap(icon, null, new Rect((SIZE - s) / 2, (int) (SIZE * 0.24f), (SIZE + s) / 2, (int) (SIZE * 0.24f) + s), null);
+        android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        text.setColor(color); text.setTextAlign(android.graphics.Paint.Align.CENTER);
+        text.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
+        text.setTextSize(SIZE / 9f);
+        while (text.measureText(name) > SIZE * 0.84f && text.getTextSize() > 10) text.setTextSize(text.getTextSize() - 2);
+        c.drawText(name, SIZE / 2f, SIZE * 0.72f, text);
+        return out;
+    }
+
+    static int color(String hex) {
+        try { return 0xFF000000 | Integer.parseInt(hex.replace("#", ""), 16); } catch (Exception e) { return 0xFF33FF33; }
     }
 
     static boolean allowed(List<String> covers) {
@@ -72,6 +102,17 @@ public class CarArt extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if ("/t".equals(uri.getPath())) {
+            String name = String.valueOf(uri.getQueryParameter("name")), color = String.valueOf(uri.getQueryParameter("color"));
+            if (name.length() > 40 || !color.matches("[0-9A-Fa-f]{6}")) throw new FileNotFoundException("not a tile");
+            File f = new File(getContext().getCacheDir(), "cartile-" + hash(java.util.Arrays.asList(name, color)) + ".png");
+            if (!f.exists()) {
+                Bitmap icon = BitmapFactory.decodeResource(getContext().getResources(), R.drawable.car_soranix);
+                try (FileOutputStream out = new FileOutputStream(f)) { tile(icon, name, color(color)).compress(Bitmap.CompressFormat.PNG, 90, out); }
+                catch (Exception e) { throw new FileNotFoundException("could not draw the tile"); }
+            }
+            return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+        }
         List<String> covers = uri.getQueryParameters("u");
         if (!allowed(covers)) throw new FileNotFoundException("not a collage the car was given");
         File f = new File(getContext().getCacheDir(), "carart-" + hash(covers) + ".png");

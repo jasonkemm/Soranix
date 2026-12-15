@@ -20,6 +20,7 @@ function carPage({ favorites = [], recent = [], services = [], answers = {}, svc
   const p = page({ globals: {
     remoteCommand, SxServices: { SERVICES, serviceInfo },
     I18n: { t: s => (s === 'Recent' ? 'Senaste' : s) },
+    WEB: { ti: { logoColor: '#14D8CC' } },
     YT: { on: svc !== 'spotify', svc },
     S: { now: [], plCur: 0, dur: 0, track: null, player: { seek: ms => did.push(['seek', ms]) }, ...S },
     T: { shuffle: () => did.push(['shuffle']) },
@@ -43,10 +44,11 @@ test('Favorites as covers, Recent as a list: name, service and what it is, cover
   const c = carPage({ favorites: [fav('ti', 'station', 's9', 'NRJ', { img: 'https://n.png' })], recent: [fav('ytm', 'liked', 'liked', 'Liked music', { covers: ['https://a'] })] });
   const f = (await c.ask('list', 'tab:favs')).data;
   assert.equal(f.style, 'grid');
-  same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'TuneIn · station', img: 'https://n.png', covers: [] }]);
+  same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'TuneIn · station', img: 'https://n.png', covers: [], tile: { name: 'TuneIn', color: '#14D8CC' } }]);
   const r = (await c.ask('list', 'tab:recent', 2)).data;
   assert.equal(r.style, 'list');
   same(r.items[0].covers, ['https://a']);
+  same(r.items[0].tile, { name: 'YouTube Music', color: '#33FF33' }, 'a service without a colour here: the player\'s green');
   assert.equal(r.items[0].sub, 'YouTube Music · liked list');
 });
 
