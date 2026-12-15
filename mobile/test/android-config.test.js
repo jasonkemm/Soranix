@@ -24,3 +24,11 @@ test('the app\'s version is Soranix\'s (package.json), not a fixed 1.0', () => {
   assert.doesNotMatch(gradle, /versionName\s+"1\.0"/, 'not a fixed version name');
   assert.match(gradle, /package\.json/, 'read from Soranix\'s package.json');
 });
+
+// (with the page hidden and nothing playing, Chromium held back Capacitor's newer way of answering
+//  the page, postMessage: a media button or the car's tap never reached it; the legacy bridge runs
+//  the answer in the page directly, which a hidden page still does at once)
+test('Android\'s answers reach the page even while it\'s hidden (Capacitor\'s legacy bridge)', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'capacitor.config.json'), 'utf8'));
+  assert.equal(config.android.useLegacyBridge, true);
+});

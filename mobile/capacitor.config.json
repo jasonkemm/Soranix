@@ -12,6 +12,7 @@
     ]
   },
   "android": {
-    "adjustMarginsForEdgeToEdge": "force"
+    "adjustMarginsForEdgeToEdge": "force",
+    "useLegacyBridge": true
   }
 }
