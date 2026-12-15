@@ -53,6 +53,8 @@ final class CarItems {
         if (c != null) for (int i = 0; i < c.length(); i++) if (c.optString(i).startsWith("https://")) covers.add(c.optString(i));
         if (covers.size() >= 4) return CarArt.uri(pkg, covers.subList(0, 4));
         if (!covers.isEmpty()) return Uri.parse(covers.get(0));
+        JSONObject tile = it.optJSONObject("tile");   // (none known yet: the service's name on a tile)
+        if (tile != null && !tile.optString("name").isEmpty()) return CarArt.tileUri(pkg, tile.optString("name"), tile.optString("color", "33FF33"));
         return Uri.parse("android.resource://" + pkg + "/drawable/car_soranix");   // (not the launcher icon: Android Auto can't draw an adaptive one)
     }
 
