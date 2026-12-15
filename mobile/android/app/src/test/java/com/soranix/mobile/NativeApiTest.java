@@ -193,6 +193,49 @@ public class NativeApiTest {
         OutputMeter.GAIN_DB = -15;
     }
 
+    // ---------------------------------------------------------------- the car (Android Auto)
+
+    @Test public void thePageSaysItsThereThenTheCarsQuestionsReachIt() {
+        java.util.List<String> fired = new java.util.ArrayList<>();
+        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev + " " + d.optInt("req") + " " + d.optString("what") + " " + d.optString("arg")); } };
+        Call ready = call("carReady");
+        p.carReady(ready);
+        assertTrue(ready.done);
+        assertTrue(CarBridge.ready());
+        final org.json.JSONObject[] got = { null };
+        CarBridge.ask("list", "tab:favs", 8000, a -> got[0] = a);
+        assertEquals(1, fired.size());
+        assertTrue(fired.get(0), fired.get(0).endsWith(" list tab:favs"));
+        int req = Integer.parseInt(fired.get(0).split(" ")[1]);
+        JSObject data = new JSObject(); data.put("style", "grid");
+        Call answer = call("carAnswer", "req", req, "data", data);
+        p.carAnswer(answer);
+        idle();
+        assertTrue(answer.done);
+        assertEquals("grid", got[0].optString("style"));
+        CarBridge.pageGone(); idle();
+    }
+
+    @Test public void favoritesChangedTheCarsListsAgain() {
+        Call c = call("carChanged");
+        plugin.carChanged(c);
+        idle();
+        assertTrue("answered (no car running: nothing to refresh)", c.done);
+    }
+
+    @Test public void theSongsNewsCarriesTheCarsButtonsAndUpNext() throws Exception {
+        PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.ensureSession(activity);
+        JSObject b = new JSObject(); b.put("id", "favorite"); b.put("label", "Add to Favorites"); b.put("icon", "favorite");
+        JSObject q = new JSObject(); q.put("id", 3); q.put("title", "B");
+        Call c = call("nowPlaying", "title", "X", "artist", "", "album", "", "art", "", "playing", true, "pos", 0, "dur", 0,
+                "buttons", new com.getcapacitor.JSArray(java.util.List.of(b)), "queue", new com.getcapacitor.JSArray(java.util.List.of(q)));
+        plugin.nowPlaying(c);
+        assertTrue(c.done);
+        assertEquals("favorite", PlaybackService.buttons.getJSONObject(0).getString("id"));
+        assertEquals("B", PlaybackService.lastQueue.get(0).getDescription().getTitle().toString());
+        PlaybackService.buttons = new org.json.JSONArray();
+    }
+
     // ---------------------------------------------------------------- a hidden page's timers (android-wake.js)
 
     @Test public void aHiddenPagesTimerIsRunByAndroid() {
