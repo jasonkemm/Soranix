@@ -3,6 +3,8 @@ package com.soranix.mobile;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -210,6 +212,20 @@ public class SoranixNative extends Plugin {
             notifyListeners("media", e);
         };
     }
+
+    /** A hidden page's timer, run by Android (android-wake.js): with the page hidden and nothing
+     *  playing, Chromium holds its timers back for up to a minute; Android's aren't. Calls back
+     *  with the "wake" event and the timer's id after ms (at most a minute). */
+    @PluginMethod
+    public void wake(PluginCall call) {
+        int id = call.getInt("id", 0);
+        long ms = Math.max(0, Math.min(60000, (long) (double) call.getDouble("ms", 0.0)));
+        later.postDelayed(() -> { JSObject e = new JSObject(); e.put("id", id); fire("wake", e); }, ms);
+        call.resolve();
+    }
+    private final Handler later = new Handler(Looper.getMainLooper());
+    /** (an event to the page; the tests listen here) */
+    void fire(String event, JSObject data) { notifyListeners(event, data); }
 
     /** The song playing now (or paused), for the lock screen and the notification. */
     @PluginMethod

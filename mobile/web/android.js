@@ -41,6 +41,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   };
   Object.defineProperty(Navigator.prototype, 'mediaSession', { get: () => ms, configurable: true });
   addEventListener('load', () => N()?.addListener('media', e => {
+    window.sxAwake?.(30000);   // (android-wake.js: what the button sets off isn't held back)
     const a = e.action;
     if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });
     else handlers[a]?.({ action: a });

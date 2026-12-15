@@ -26,7 +26,7 @@ for (const [from, to] of [['spw-preload.js', 'spw-start.js'], ['ytm-preload.js',
 // the Android pieces (android.js: window.desktop for Android) load before the page's own scripts
 for (const f of fs.readdirSync(path.join(__dirname, 'web'))) fs.copyFileSync(path.join(__dirname, 'web', f), path.join(OUT, f));
 let html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
-html = html.replace('<script src="ytm.js"></script>', ['<script src="android.js"></script>', '<link rel="stylesheet" href="android.css">',
+html = html.replace('<script src="ytm.js"></script>', ['<script src="android-wake.js"></script>', '<script src="android.js"></script>', '<link rel="stylesheet" href="android.css">',
   '<script src="android-skins.js"></script>', '<script src="android-node.js"></script>', '<script src="android-local.js"></script>', '<script src="android-hidden.js"></script>', '<script src="eq-frame.js"></script>', '<script src="pandora-core.js"></script>', '<script src="android-pandora.js"></script>', '<script src="ytm.js"></script>'].join('\n'));
 html = html.replace('<script src="radio.js"></script>', '<script src="radio.js"></script>\n<script src="android-radio.js"></script>');
 html = html.replace('<script src="tunein.js"></script>', '<script src="tunein.js"></script>\n<script src="android-tunein.js"></script>');
