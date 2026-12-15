@@ -60,6 +60,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   }
   window.sxResumeLast = resumeLast;
   addEventListener('load', () => N()?.addListener('media', e => {
+    window.sxAwake?.(30000);   // (android-wake.js: what the button sets off isn't held back)
     const a = e.action;
     if (a === 'play' && !meta?.title) resumeLast().catch(err => sxWarn('could not resume the last song', err));
     else if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });

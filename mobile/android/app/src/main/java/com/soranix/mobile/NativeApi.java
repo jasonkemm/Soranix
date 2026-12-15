@@ -5,6 +5,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -234,6 +236,20 @@ final class NativeApi {
             } catch (Exception e) { call.reject("Could not read the phone's music: " + e.getMessage()); }
         }, "phone-music").start();
     }
+
+    /** A hidden page's timer, run by Android (android-wake.js): with the page hidden and nothing
+     *  playing, Chromium holds its timers back for up to a minute; Android's aren't. Calls back
+     *  with the "wake" event and the timer's id after ms (at most a minute). */
+    @NativeMethod
+    public void wake(Call call) {
+        int id = call.getInt("id", 0);
+        long ms = Math.max(0, Math.min(60000, (long) (double) call.getDouble("ms", 0.0)));
+        later.postDelayed(() -> { try { fire("wake", new JSONObject().put("id", id)); } catch (org.json.JSONException ignored) { } }, ms);
+        call.resolve();
+    }
+    private final Handler later = new Handler(Looper.getMainLooper());
+    /** (an event to the page; the tests listen here) */
+    void fire(String event, JSONObject data) { env.emit(event, data); }
 
     /** The song playing now (or paused), for the lock screen and the notification. */
     @NativeMethod

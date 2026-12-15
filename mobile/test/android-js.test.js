@@ -71,6 +71,16 @@ test('the lock screen\'s, headphones\' and Bluetooth buttons reach the player', 
   same(got, [['pause', null], ['nexttrack', null], ['seekto', 61.5]]);
 });
 
+test('a button pressed keeps a hidden page awake for 30 s (android-wake.js)', async () => {
+  const { p, w } = androidPage();
+  const asked = [];
+  w.sxAwake = ms => asked.push(ms);
+  p.fireWhere('load', "'media'");
+  await new Promise(r => setTimeout(r));
+  await p.emit('media', { action: 'play' });
+  same(asked, [30000]);
+});
+
 test('the page\'s errors are kept for the debugger', () => {
   const { p, w } = androidPage();
   p.fire('error', { message: 'x is not defined', filename: 'https://127.0.0.1/app.js', lineno: 12 });

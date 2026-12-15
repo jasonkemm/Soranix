@@ -193,6 +193,28 @@ public class NativeApiTest {
         OutputMeter.GAIN_DB = -15;
     }
 
+    // ---------------------------------------------------------------- a hidden page's timers (android-wake.js)
+
+    @Test public void aHiddenPagesTimerIsRunByAndroid() {
+        java.util.List<String> fired = new java.util.ArrayList<>();
+        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev + ":" + d.optInt("id")); } };
+        Call c = call("wake", "id", 7, "ms", 300);
+        p.wake(c);
+        assertTrue("answered at once", c.done);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(299));
+        assertTrue("not before its time", fired.isEmpty());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));
+        assertEquals(java.util.List.of("wake:7"), fired);
+    }
+
+    @Test public void aTimerLongerThanAMinuteIsCutToAMinute() {
+        java.util.List<String> fired = new java.util.ArrayList<>();
+        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev); } };
+        p.wake(call("wake", "id", 1, "ms", 3600000));
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60000));
+        assertEquals(1, fired.size());
+    }
+
     // ---------------------------------------------------------------- kept secrets (the keystore)
 
     @Test public void nothingKeptReadsAsNothing() {
