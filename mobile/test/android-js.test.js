@@ -136,3 +136,13 @@ test('startup sound: unknown calls refused', async () => {
 test('Spotify is offered as a service (the others add themselves)', () => {
   same(androidPage().w.desktop.services, ['spotify']);
 });
+
+test('the car\'s buttons and Up Next go with the news of what plays (android-auto.js)', async () => {
+  const { p, w, ms } = androidPage();
+  w.sxCarButtons = () => [{ id: 'favorite', label: 'Add to Favorites', icon: 'favorite' }];
+  w.sxCarQueue = () => [{ id: 1, title: 'B', sub: '' }];
+  ms.playbackState = 'playing';
+  const m = p.called('nowPlaying').pop();
+  same(m.buttons, [{ id: 'favorite', label: 'Add to Favorites', icon: 'favorite' }]);
+  same(m.queue, [{ id: 1, title: 'B', sub: '' }]);
+});

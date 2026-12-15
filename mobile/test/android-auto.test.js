@@ -1,0 +1,131 @@
+// android-auto.js: the car's lists, taps and buttons, answered from remote.js's commands.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { page } = require('./harness');
+const { SERVICES, serviceInfo } = require('../../services');
+
+const same = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), msg);
+const fav = (svc, kind, id, name, extra = {}) => ({ key: `${svc}:${kind}:${id}`, svc, kind, id, name, img: '', ...extra });
+
+function carPage({ favorites = [], recent = [], services = [], answers = {}, svc = 'ytm', S = {} } = {}) {
+  const asked = [];
+  const did = [];
+  const remoteCommand = async (name, value) => {
+    asked.push([name, value]);
+    if (name === 'favorites') return { items: favorites };
+    if (name === 'recent') return { items: recent };
+    if (name === 'services') return { services };
+    return answers[name] || {};
+  };
+  const p = page({ globals: {
+    remoteCommand, SxServices: { SERVICES, serviceInfo },
+    I18n: { t: s => (s === 'Recent' ? 'Senaste' : s) },
+    YT: { on: svc !== 'spotify', svc },
+    S: { now: [], plCur: 0, dur: 0, track: null, player: { seek: ms => did.push(['seek', ms]) }, ...S },
+    T: { shuffle: () => did.push(['shuffle']) },
+    pdRate: async (tracks, up) => did.push(['rate', tracks[0].id, up]),
+    playIndex: i => did.push(['playIndex', i]),
+    curPos: () => 60000,
+    sxAwake: ms => did.push(['awake', ms]),
+  } }).load('android-auto.js');
+  p.fireWhere('load', 'carAsk');
+  const ask = async (what, arg, req = 1) => { await new Promise(r => setTimeout(r)); await p.emit('carAsk', { req, what, arg }); await new Promise(r => setTimeout(r)); return p.called('carAnswer').pop(); };
+  return { p, w: p.window, asked, did, ask };
+}
+
+test('the car\'s tabs: Recent, Favorites, Services, in your language', async () => {
+  const c = carPage();
+  same((await c.ask('list', 'root')).data.items.map(x => [x.id, x.title, x.browsable, x.noIcon]), [['tab:recent', 'Senaste', true, true], ['tab:favs', 'Favorites', true, true], ['tab:svcs', 'Services', true, true]]);
+  assert.equal(c.p.called('carReady').length, 1, 'the page says it\'s there');
+});
+
+test('Favorites as covers, Recent as a list: name, service and what it is, covers', async () => {
+  const c = carPage({ favorites: [fav('ti', 'station', 's9', 'NRJ', { img: 'https://n.png' })], recent: [fav('ytm', 'liked', 'liked', 'Liked music', { covers: ['https://a'] })] });
+  const f = (await c.ask('list', 'tab:favs')).data;
+  assert.equal(f.style, 'grid');
+  same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'TuneIn · station', img: 'https://n.png', covers: [] }]);
+  const r = (await c.ask('list', 'tab:recent', 2)).data;
+  assert.equal(r.style, 'list');
+  same(r.items[0].covers, ['https://a']);
+  assert.equal(r.items[0].sub, 'YouTube Music · liked list');
+});
+
+test('Services: each one, the playing one said; inside: its liked list, then its favorites', async () => {
+  const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'pd', name: 'Pandora', current: false }],
+    favorites: [fav('pd', 'playlist', 'st1', 'Tom Petty Radio'), fav('pd', 'liked', 'liked', 'Shuffle (all stations)'), fav('ytm', 'playlist', 'p', 'Gym')] });
+  same((await c.ask('list', 'tab:svcs')).data.items.map(x => [x.id, x.title, x.sub, x.browsable]), [['svc:ytm', 'YouTube Music', 'Playing now', true], ['svc:pd', 'Pandora', '', true]]);
+  same((await c.ask('list', 'svc:pd', 2)).data.items.map(x => [x.id, x.title]), [['item:pd:liked:liked', 'Shuffle (all stations)'], ['item:pd:playlist:st1', 'Tom Petty Radio']]);
+  same((await c.ask('list', 'nope', 3)).data.items, []);
+});
+
+test('a tap: the favorite or recent item it was, played from where it was', async () => {
+  const c = carPage({ recent: [fav('ytm', 'playlist', 'p1', 'Gym', { index: 4 })] });
+  same((await c.ask('play', 'item:ytm:playlist:p1')).data, {});
+  same(c.asked.find(a => a[0] === 'play_item')[1], { item: fav('ytm', 'playlist', 'p1', 'Gym', { index: 4 }), start: 4 });
+  same(c.did[0], ['awake', 30000], 'the hidden page kept awake for what the tap sets off');
+});
+
+test('a tap on another service\'s: "Switching to …"; one that can\'t play: why', async () => {
+  const sw = carPage({ answers: { play_item: { switching: 'ti' } } });
+  same((await sw.ask('play', 'item:ti:liked:liked')).data, { switching: 'Switching to TuneIn…' });
+  same(sw.asked.find(a => a[0] === 'play_item')[1].item, { key: 'ti:liked:liked', svc: 'ti', kind: 'liked', id: 'liked', name: 'Favorite stations' }, 'a service\'s liked list: known without a favorite');
+  const no = carPage({ answers: { play_item: { error: 'not_set_up' } } });
+  same((await no.ask('play', 'item:rb:station:a:b')).data, { error: 'not_set_up', message: 'Radio is not set up here' });
+  same(no.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'rb', kind: 'station', id: 'a:b' }, 'an id with ":" kept whole');
+  for (const [error, text] of [['nothing_to_play', 'Nothing to play there'], ['player_not_ready', 'The player is still starting - try again in a second'], ['could_not_load', 'Could not load : gone'], ['odd', 'Could not play it']]) {
+    const c = carPage({ answers: { play_item: { error, message: 'gone' } } });
+    assert.equal((await c.ask('play', 'item:x:y:z')).data.message, text);
+  }
+});
+
+test('our buttons for what plays: Pandora\'s thumbs, a station\'s favourite, a podcast\'s skips', () => {
+  same(carPage({ svc: 'pd' }).w.sxCarButtons().map(b => b.id), ['thumbsUp', 'thumbsDown', 'favorite']);
+  same(carPage({ svc: 'ti' }).w.sxCarButtons().map(b => b.id), ['favorite'], 'a live station: no skips');
+  same(carPage({ svc: 'ti', S: { dur: 3600000 } }).w.sxCarButtons().map(b => b.id), ['favorite', 'back15', 'forward30'], 'an episode: its skips');
+  same(carPage({ svc: 'spotify' }).w.sxCarButtons()[1], { id: 'shuffle', label: 'Shuffle', icon: 'shuffle' });
+});
+
+test('the buttons do their work', async () => {
+  const c = carPage({ svc: 'pd', S: { track: { id: 't1', name: 'Song' } } });
+  await c.ask('button', 'thumbsDown'); await c.ask('button', 'shuffle', 2); await c.ask('button', 'back15', 3); await c.ask('button', 'forward30', 4);
+  same(c.did.filter(d => d[0] !== 'awake'), [['rate', 't1', false], ['shuffle'], ['seek', 45000], ['seek', 90000]]);
+  same((await c.ask('button', 'warp', 5)).data, { error: 'unknown_button' });
+  same((await carPage({ svc: 'pd' }).ask('button', 'thumbsUp')).data, { error: 'nothing_playing' });
+});
+
+test('★ in the car: the station playing, or the list it plays from', async () => {
+  const st = carPage({ svc: 'ti', S: { track: { id: 's9' } } });
+  st.w.nowTrack = () => ({ uri: 'ti:s9', id: 's9', name: 'NRJ' });
+  st.w.sxItemOf = r => ({ svc: 'ti', kind: 'station', id: r.id, name: r.name });
+  await st.ask('button', 'favorite');
+  same(st.asked.find(a => a[0] === 'favorite')[1], { svc: 'ti', kind: 'station', id: 's9', name: 'NRJ' });
+  const list = carPage({ svc: 'ytm', S: { track: { id: 'v' } } });
+  list.w.nowTrack = () => ({ uri: 'ytm:v', id: 'v' });
+  list.w.sxItemOf = () => null;
+  list.w.sxPlaying = () => fav('ytm', 'playlist', 'p', 'Gym');
+  await list.ask('button', 'favorite');
+  assert.equal(list.asked.find(a => a[0] === 'favorite')[1].key, 'ytm:playlist:p');
+  same((await carPage().ask('button', 'favorite')).data, { error: 'nothing_playing' });
+});
+
+test('Up Next: the next songs of the list, a tap plays from there', async () => {
+  const c = carPage({ S: { now: [{ name: 'A' }, { name: 'B', artist: 'X' }, { name: 'C' }], plCur: 0 } });
+  same(c.w.sxCarQueue(), [{ id: 1, title: 'B', sub: 'X' }, { id: 2, title: 'C', sub: '' }]);
+  await c.ask('queue', '2'); await c.ask('queue', '9', 2);
+  same(c.did.filter(d => d[0] === 'playIndex'), [['playIndex', 2]]);
+});
+
+test('a question it doesn\'t know, and one that fails, are answered anyway', async () => {
+  const c = carPage();
+  same((await c.ask('fly', '')).data, { error: 'unknown' });
+  c.w.YT = null;   // (the page half-gone)
+  const bad = await c.ask('play', 'item:x:y:z', 2);
+  assert.equal(bad.req, 2);
+});
+
+test('Favorites changed, here or in the library: the car\'s lists again', async () => {
+  const c = carPage();
+  await c.w.remoteCommand('favorite', fav('rb', 'station', 's', 'S'));
+  await c.w.remoteCommand('recent');
+  assert.equal(c.p.called('carChanged').length, 1);
+});

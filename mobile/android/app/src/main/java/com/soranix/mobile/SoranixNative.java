@@ -227,9 +227,38 @@ public class SoranixNative extends Plugin {
     /** (an event to the page; the tests listen here) */
     void fire(String event, JSObject data) { notifyListeners(event, data); }
 
-    /** The song playing now (or paused), for the lock screen and the notification. */
+    /** The car (Android Auto): the page is there to answer its questions (again after a reload). */
+    @PluginMethod
+    public void carReady(PluginCall call) {
+        CarBridge.pageReady((req, what, arg) -> { JSObject e = new JSObject(); e.put("req", req); e.put("what", what); e.put("arg", arg); fire("carAsk", e); });
+        call.resolve();
+    }
+
+    /** The car: the page's answer to one of its questions. */
+    @PluginMethod
+    public void carAnswer(PluginCall call) {
+        CarBridge.answer(call.getInt("req", 0), call.getObject("data", new JSObject()));
+        call.resolve();
+    }
+
+    /** The car: Favorites changed; its open lists again. */
+    @PluginMethod
+    public void carChanged(PluginCall call) {
+        later.post(() -> { PlaybackService me = PlaybackService.instance; if (me != null) me.refreshCar(); });
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() { CarBridge.pageGone(); super.handleOnDestroy(); }
+
+    /** The song playing now (or paused), for the lock screen and the notification; for the car
+     *  also our buttons for it and Up Next. */
     @PluginMethod
     public void nowPlaying(PluginCall call) {
+        try {
+            if (call.getArray("buttons") != null) PlaybackService.buttons = new org.json.JSONArray(call.getArray("buttons").toString());
+            if (call.getArray("queue") != null) PlaybackService.queue(new org.json.JSONArray(call.getArray("queue").toString()));
+        } catch (Exception ignored) { }
         if (call.getString("title", "").isEmpty()) { PlaybackService.clear(getContext()); call.resolve(); return; }
         PlaybackService.update(getContext(), call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""),
                 call.getString("art", ""), Boolean.TRUE.equals(call.getBoolean("playing", false)),

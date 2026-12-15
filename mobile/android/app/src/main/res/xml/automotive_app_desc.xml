@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soranix in the car (Android Auto): a music app -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

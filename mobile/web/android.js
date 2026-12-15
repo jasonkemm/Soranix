@@ -25,7 +25,9 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   function send() {
     const n = N(); if (!n) return;
     const m = { title: meta?.title || '', artist: meta?.artist || '', album: meta?.album || '', art: biggest(meta?.artwork),
-      playing: state === 'playing', pos: Math.round((pos.position || 0) * 1000), dur: Math.round((pos.duration || 0) * 1000) };
+      playing: state === 'playing', pos: Math.round((pos.position || 0) * 1000), dur: Math.round((pos.duration || 0) * 1000),
+      // (the car: our buttons for what plays, and Up Next: android-auto.js)
+      ...(window.sxCarButtons ? { buttons: window.sxCarButtons(), queue: window.sxCarQueue() } : {}) };
     const key = JSON.stringify(m);
     if (key === last) return;
     last = key;

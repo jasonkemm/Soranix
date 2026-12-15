@@ -1,0 +1,258 @@
+package com.soranix.mobile;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Application;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Looper;
+import android.support.v4.media.MediaBrowserCompat.MediaItem;
+import android.support.v4.media.session.PlaybackStateCompat;
+
+import androidx.media.utils.MediaConstants;
+import androidx.test.core.app.ApplicationProvider;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** The car (Android Auto): its lists from the page, the page coming and going, a tap, our buttons, Up Next, collages. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class CarTest {
+    static final String PKG = "com.soranix.mobile";
+    Application app;
+    final List<String> asked = new ArrayList<>();   // what the page was asked: "req what arg"
+
+    @Before public void setUp() {
+        app = ApplicationProvider.getApplicationContext();
+        PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.buttons = new JSONArray();
+        PlaybackService.ensureSession(app);
+        CarBridge.pageGone();
+        idle();
+    }
+    @After public void tearDown() { CarBridge.pageGone(); idle(); if (PlaybackService.session != null) PlaybackService.session.release(); PlaybackService.session = null; }
+
+    void idle() { shadowOf(Looper.getMainLooper()).idle(); }
+    void later(long ms) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
+    void pageHere() { CarBridge.pageReady((req, what, arg) -> asked.add(req + " " + what + " " + arg)); idle(); }
+    int lastReq() { return Integer.parseInt(asked.get(asked.size() - 1).split(" ")[0]); }
+    static JSONObject j(String s) { try { return new JSONObject(s); } catch (Exception e) { throw new RuntimeException(e); } }
+    List<MediaItem> list(String parent) { List<MediaItem> got = new ArrayList<>(); PlaybackService.children(parent, PKG, got::addAll); return got; }
+
+    // ---------------------------------------------------------------- the page's lists as the car's items
+
+    @Test public void thePagesListAsItems() {
+        List<MediaItem> items = CarItems.of(j("{style:'grid', items:[" +
+                "{id:'item:ti:station:s9', title:'NRJ', sub:'TuneIn · station', img:'https://x/n.png'}," +
+                "{id:'svc:rb', title:'Radio', sub:'Playing now', browsable:true, group:'Your services'}," +
+                "{title:'no id: left out'}]}"), PKG);
+        assertEquals(2, items.size());
+        MediaItem a = items.get(0), b = items.get(1);
+        assertEquals("item:ti:station:s9", a.getMediaId());
+        assertEquals("NRJ", a.getDescription().getTitle().toString());
+        assertEquals("TuneIn · station", a.getDescription().getSubtitle().toString());
+        assertEquals(Uri.parse("https://x/n.png"), a.getDescription().getIconUri());
+        assertTrue(a.isPlayable()); assertTrue(b.isBrowsable());
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, a.getDescription().getExtras().getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM));
+        assertEquals("Your services", b.getDescription().getExtras().getString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                CarItems.of(j("{items:[{id:'a',title:'A'}]}"), PKG).get(0).getDescription().getExtras().getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM));
+        assertTrue(CarItems.of(null, PKG).isEmpty());
+        assertTrue(CarItems.of(j("{}"), PKG).isEmpty());
+    }
+
+    @Test public void coversOwnElseFourSongsAsACollageElseTheFirstElseSoranixsIcon() {
+        assertEquals("https://x/own.jpg", CarItems.icon(j("{img:'https://x/own.jpg', covers:['https://a','https://b','https://c','https://d']}"), PKG).toString());
+        Uri c = CarItems.icon(j("{img:'http://not-https', covers:['https://a','https://b','https://c','https://d','https://e']}"), PKG);
+        assertEquals("content", c.getScheme());
+        assertEquals(PKG + ".carart", c.getAuthority());
+        assertEquals(Arrays.asList("https://a", "https://b", "https://c", "https://d"), c.getQueryParameters("u"));
+        assertEquals("https://a", CarItems.icon(j("{covers:['https://a','http://b']}"), PKG).toString());
+        assertEquals("android.resource://" + PKG + "/drawable/car_soranix", CarItems.icon(j("{}"), PKG).toString());
+        assertNull("no picture at all", CarItems.of(j("{items:[{id:'tab:favs',title:'Favorites',browsable:true,noIcon:true}]}"), PKG).get(0).getDescription().getIconUri());
+    }
+
+    // ---------------------------------------------------------------- the page coming and going
+
+    @Test public void noPageTheCarSaysToOpenSoranix() {
+        List<MediaItem> root = list("root");
+        assertEquals(1, root.size());
+        assertTrue("the root's one tab", root.get(0).isBrowsable());
+        List<MediaItem> tab = list("soranix");
+        assertEquals(CarItems.OPEN, tab.get(0).getMediaId());
+        assertEquals("Open Soranix on your phone", tab.get(0).getDescription().getTitle().toString());
+    }
+
+    @Test public void aListIsAskedOfThePageAndItsAnswerShown() {
+        pageHere();
+        List<MediaItem> got = new ArrayList<>();
+        PlaybackService.children("tab:favs", PKG, got::addAll);
+        assertEquals(Arrays.asList("1 list tab:favs"), asked);
+        CarBridge.answer(1, j("{style:'grid', items:[{id:'item:a', title:'A'}]}"));
+        idle();
+        assertEquals("item:a", got.get(0).getMediaId());
+    }
+
+    @Test public void noAnswerInTimeATapToTryAgain() {
+        pageHere();
+        List<MediaItem> got = new ArrayList<>();
+        PlaybackService.children("tab:recent", PKG, got::addAll);
+        later(PlaybackService.ASK_MS - 1);
+        assertTrue(got.isEmpty());
+        later(1);
+        assertEquals(CarItems.RETRY + "tab:recent", got.get(0).getMediaId());
+        CarBridge.answer(lastReq(), j("{items:[{id:'late'}]}"));   // (a late answer: nothing more)
+        idle();
+        assertEquals(1, got.size());
+    }
+
+    @Test public void thePageReloadingAnswersWhatWaitedAndRefreshesTheCar() {
+        pageHere();
+        List<MediaItem> got = new ArrayList<>();
+        PlaybackService.children("tab:favs", PKG, got::addAll);
+        final int[] refreshed = { 0 };
+        CarBridge.onReady = () -> refreshed[0]++;
+        pageHere();   // (a service switch: the page loads again)
+        assertEquals(CarItems.RETRY + "tab:favs", got.get(0).getMediaId());
+        assertEquals(1, refreshed[0]);
+        CarBridge.onReady = null;
+    }
+
+    @Test public void thePageGoneAnswersWhatWaited() {
+        pageHere();
+        final JSONObject[] got = { j("{}") };
+        CarBridge.ask("list", "root", 1000, a -> got[0] = a);
+        CarBridge.pageGone(); idle();
+        assertNull(got[0]);
+        assertFalse(CarBridge.ready());
+    }
+
+    // ---------------------------------------------------------------- a tap
+
+    @Test public void aTapShowsLoadingAtOnceThenWhatThePageSays() {
+        pageHere();
+        PlaybackService.carPlay("item:ti:station:s9");
+        assertEquals(PlaybackStateCompat.STATE_BUFFERING, PlaybackService.state().getState());
+        assertEquals(asked.get(asked.size() - 1), lastReq() + " play item:ti:station:s9");
+        CarBridge.answer(lastReq(), j("{switching:'Switching to TuneIn…'}")); idle();
+        assertEquals("Switching to TuneIn…", PlaybackService.metadata().getString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE));
+        // the page says what plays: "Loading" ends
+        PlaybackService.update(app, "NRJ", "", "", "", true, 0, 0);
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, PlaybackService.state().getState());
+        assertEquals("NRJ", PlaybackService.metadata().getString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE));
+    }
+
+    @Test public void aTapThatCantPlaySaysWhy() {
+        pageHere();
+        PlaybackService.carPlay("item:x");
+        CarBridge.answer(lastReq(), j("{error:'not_set_up', message:'TuneIn is not set up here'}")); idle();
+        PlaybackStateCompat st = PlaybackService.state();
+        assertEquals(PlaybackStateCompat.STATE_ERROR, st.getState());
+        assertEquals("TuneIn is not set up here", st.getErrorMessage().toString());
+    }
+
+    @Test public void aTapThatNeverStartsSaysToTryAgain() {
+        pageHere();
+        PlaybackService.carPlay("item:x");
+        later(PlaybackService.START_MS);
+        assertEquals("It didn't start. Try again.", PlaybackService.state().getErrorMessage().toString());
+    }
+
+    @Test public void aTapWithNoPageSaysToOpenSoranix() {
+        PlaybackService.carPlay("item:x"); idle();
+        assertEquals("Open Soranix on your phone", PlaybackService.state().getErrorMessage().toString());
+    }
+
+    @Test public void theMessagesThemselvesDoNothingOrRefresh() {
+        pageHere();
+        PlaybackService.carPlay(CarItems.OPEN);
+        PlaybackService.carPlay(null);
+        PlaybackService.carPlay(CarItems.RETRY + "tab:favs");   // (no service running: nothing to refresh)
+        assertTrue(asked.isEmpty());
+    }
+
+    // ---------------------------------------------------------------- our buttons, Up Next
+
+    @Test public void ourButtonsInOrderOnlyThoseWithAPicture() throws Exception {
+        PlaybackService.buttons = new JSONArray("[{id:'thumbsUp',label:'Thumbs up',icon:'thumbsUp'},{id:'x',label:'?',icon:'nope'},{id:'favorite',label:'Add to Favorites',icon:'favorite'}]");
+        List<PlaybackStateCompat.CustomAction> a = PlaybackService.state().getCustomActions();
+        assertEquals(2, a.size());
+        assertEquals("thumbsUp", a.get(0).getAction());
+        assertEquals("Add to Favorites", a.get(1).getName().toString());
+        assertEquals(R.drawable.ic_car_star, a.get(1).getIcon());
+    }
+
+    @Test public void aButtonAndASongInUpNextGoToThePage() {
+        pageHere();
+        PlaybackService.BUTTONS.onCustomAction("favorite", null);
+        PlaybackService.BUTTONS.onSkipToQueueItem(7);
+        idle();
+        assertTrue(asked.toString(), asked.get(0).endsWith(" button favorite"));
+        assertTrue(asked.toString(), asked.get(1).endsWith(" queue 7"));
+    }
+
+    @Test public void upNext() throws Exception {
+        PlaybackService.queue(new JSONArray("[{id:3,title:'B',sub:'X'},{id:4,title:'C'}]"));
+        List<android.support.v4.media.session.MediaSessionCompat.QueueItem> q = PlaybackService.lastQueue;
+        assertEquals(2, q.size());
+        assertEquals(3, q.get(0).getQueueId());
+        assertEquals("B", q.get(0).getDescription().getTitle().toString());
+    }
+
+    // ---------------------------------------------------------------- the service itself
+
+    @Test public void theServiceIsTheCarsMusicApp() {
+        PlaybackService.session = null;
+        PlaybackService s = org.robolectric.Robolectric.buildService(PlaybackService.class).create().get();
+        assertNotNull("its session is the car's", s.getSessionToken());
+        android.os.Bundle x = s.onGetRoot("com.google.android.projection.gearhead", 1, null).getExtras();
+        assertEquals("root", s.onGetRoot("x", 1, null).getRootId());
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, x.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE));
+        CarBridge.onReady.run();   // (the page back: the lists it had open, again; none yet)
+        PlaybackService.carPlay(CarItems.RETRY + "tab:favs");   // (a retry: that list again)
+    }
+
+    // ---------------------------------------------------------------- collages
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void aCollageIsFourCoversTwoByTwo() {
+        Bitmap red = Bitmap.createBitmap(10, 20, Bitmap.Config.ARGB_8888); red.eraseColor(Color.RED);
+        Bitmap blue = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888); blue.eraseColor(Color.BLUE);
+        Bitmap out = CarArt.collage(Arrays.asList(red, blue, null, red));
+        assertEquals(CarArt.SIZE, out.getWidth());
+        assertEquals(Color.RED, out.getPixel(10, 10));
+        assertEquals(Color.BLUE, out.getPixel(CarArt.SIZE - 10, 10));
+        assertEquals(0xFF111111, out.getPixel(10, CarArt.SIZE - 10));   // (a cover missing: dark)
+        assertEquals(Color.RED, out.getPixel(CarArt.SIZE - 10, CarArt.SIZE - 10));
+    }
+
+    @Test public void onlyCoversTheCarWasGivenAreFetched() throws Exception {
+        List<String> four = Arrays.asList("https://a/1", "https://a/2", "https://a/3", "https://a/4");
+        assertFalse("not given yet", CarArt.allowed(four));
+        Uri u = CarArt.uri(PKG, four);
+        assertTrue(CarArt.allowed(u.getQueryParameters("u")));
+        assertFalse(CarArt.allowed(Arrays.asList("https://a/1", "https://a/2", "https://a/3")));
+        CarArt.uri(PKG, Arrays.asList("http://a/1", "https://a/2", "https://a/3", "https://a/4"));
+        assertFalse("https only", CarArt.allowed(Arrays.asList("http://a/1", "https://a/2", "https://a/3", "https://a/4")));
+        CarArt p = org.robolectric.Robolectric.setupContentProvider(CarArt.class, PKG + ".carart");
+        try { p.openFile(Uri.parse("content://" + PKG + ".carart/c?u=https://evil/x"), "r"); fail("refused"); } catch (java.io.FileNotFoundException expected) { }
+        CarArt.Fetch real = CarArt.fetch;
+        CarArt.fetch = url -> { Bitmap b = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888); b.eraseColor(Color.GREEN); return b; };
+        try (android.os.ParcelFileDescriptor fd = p.openFile(u, "r")) { assertTrue(fd.getStatSize() > 0); }
+        finally { CarArt.fetch = real; }
+        assertEquals("image/png", p.getType(u));
+    }
+}
