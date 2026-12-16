@@ -145,8 +145,10 @@ function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
   // "new:<musicToken>": a search or genre result, made into one of your stations first
   async function stationFor(id) {
     id = String(id || '');
-    if (!id.startsWith('new:')) return id;
-    const st = (await call('station.createStation', { musicToken: id.slice(4) })) || {};
+    // ("song:<trackToken>": a station from the song playing: Pandora gives the one you have if it's the same)
+    const song = id.startsWith('song:');
+    if (!song && !id.startsWith('new:')) return id;
+    const st = (await call('station.createStation', song ? { trackToken: id.slice(5), musicType: 'song' } : { musicToken: id.slice(4) })) || {};
     if (!st.stationToken) throw new Error('Pandora did not make the station.');
     return String(st.stationToken);
   }

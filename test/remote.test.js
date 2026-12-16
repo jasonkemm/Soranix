@@ -449,3 +449,56 @@ test('in the page: "Search <service>" from the car plays the songs that service 
   await yt.w.remoteCommand('play_item', { item: { svc: 'ytm', kind: 'view', id: 'search:abba' } });
   same(yt.did, [['play', ['v1', 'v2'], 0]]);
 });
+
+test('in the page: Start radio on Spotify: its own song radio, saved in your library; else songs by artists like this one\'s', async () => {
+  const spw = [];
+  const row = { id: 'a', uri: 'spotify:track:a', name: 'Fast Car', artist: 'Luke Combs' };
+  const mk = (extra = {}) => inPage({
+    YT: { on: false }, S: { track: { uri: 'spotify:track:a', id: 'a' }, now: [row], plCur: 0 },
+    setTimeout, window: undefined, primaryArtist: r => r.artist, relatedArtists: async () => [], songsBy: async () => [], shuffleArr: a => a, spreadArtists: l => l,
+    discoverFromArtists: async (names, deps, seeds, artists, each) => ({ rows: [{ uri: 'spotify:track:x', name: 'X' }, { uri: 'spotify:track:a', name: 'Fast Car' }], asked: [names, seeds, artists, each] }),
+    tracksOf: async r => [{ uri: 'spotify:track:r1', name: 'R1' }, { uri: 'spotify:track:a', name: 'Fast Car' }, { uri: 'spotify:track:r2', name: 'R2' }],
+    ...extra,
+  });
+  // Spotify's own: the seed's playlist, its songs (the seed once, first), saved to the library
+  const a = mk();
+  a.w.desktop = { spw: async (fn, args) => { spw.push(args); return args[0] === 'GET' ? { mediaItems: [{ uri: 'spotify:playlist:37i9radio' }] } : null; } };
+  same(await a.w.sxStartRadio(), { ok: true, name: 'Fast Car', saved: true });
+  same(a.did, [['play', ['a', undefined, undefined], 0]].map(x => x), 'played');
+  same(spw[0], ['GET', 'https://spclient.wg.spotify.com/inspiredby-mix/v2/seed_to_playlist/spotify:track:a?response-format=json']);
+  same(spw[1], ['PUT', 'https://api.spotify.com/v1/playlists/37i9radio/followers', { public: false }]);
+  // Spotify won't give it: artists like this one's (the seed first, once)
+  const b = mk({ tracksOf: async () => [] });
+  b.w.desktop = { spw: async () => ({ mediaItems: [] }) };
+  same(await b.w.sxStartRadio(), { ok: true, name: 'Fast Car', saved: false });
+  same(b.did.length, 1);
+  const c = mk({ discoverFromArtists: async () => ({ rows: [] }) });
+  c.w.desktop = { spw: async () => { throw new Error('no web player'); } };
+  same(await c.w.sxStartRadio(), { error: 'nothing_to_play', message: 'No songs found for a radio from Luke Combs' });
+  // nothing playing; another service
+  const d = mk({ S: { track: null, now: [], plCur: 0 } });
+  same(await d.w.sxStartRadio(), { error: 'nothing_playing', message: 'Nothing is playing' });
+  const e = mk({ YT: { on: true, svc: 'ytm' } });
+  same(await e.w.sxStartRadio(), { error: 'no_radio', message: 'This service has no song radio' });
+  const f = mk({ tracksOf: async () => { throw new Error('x'); } });
+  f.w.desktop = { spw: async () => { throw new Error('boom'); } };
+  same((await f.w.sxStartRadio()).ok, true, 'a failed Spotify radio falls back, nothing thrown');
+  // (no answer in time: the same)
+  const g = mk({ setTimeout: (fn, ms) => setTimeout(fn, ms > 1000 ? 5 : ms) });
+  g.w.desktop = { spw: () => new Promise(() => {}) };
+  same((await g.w.sxStartRadio()).saved, false, 'a web player that never answers: the other way, not a wait');
+});
+
+test('in the page: Start radio on Pandora: a station from the playing song', async () => {
+  const asked = [];
+  const row = { id: 'trk9', name: 'Song', artist: 'A' };
+  const p = inPage({ YT: { on: true, svc: 'pd' }, S: { track: { id: 'trk9' }, now: [row], plCur: 0 },
+    webCall: async (svc, fn, id) => { asked.push([svc, fn, id]); return id === 'song:none' ? [] : [{ videoId: 'v1', title: 'T' }]; } });
+  same(await p.w.sxStartRadio(), { ok: true, name: 'Song' });
+  same(asked, [['pd', 'playlist', 'song:trk9']]);
+  same(p.did, [['play', ['v1'], 0]]);
+  const none = inPage({ YT: { on: true, svc: 'pd' }, S: { track: { id: 'none' }, now: [{ id: 'none' }], plCur: 0 }, webCall: async () => [] });
+  same(await none.w.sxStartRadio(), { error: 'nothing_to_play', message: 'Pandora made no station from this song' });
+  const boom = inPage({ YT: { on: true, svc: 'pd' }, S: { track: { id: 'x' }, now: [{ id: 'x' }], plCur: 0 }, webCall: async () => { throw new Error('Pandora is down'); } });
+  same(await boom.w.sxStartRadio(), { error: 'failed', message: 'Pandora is down' });
+});

@@ -70,7 +70,15 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         @Override public void onPlayFromMediaId(String id, Bundle extras) { carPlay(id); }
         // "play <words> on Soranix" (voice): the page's first result; no words: play
         @Override public void onPlayFromSearch(String query, Bundle extras) { carPlaySearch(query); }
-        @Override public void onCustomAction(String action, Bundle extras) { CarBridge.ask("button", action, ASK_MS, a -> { }); }
+        @Override public void onCustomAction(String action, Bundle extras) {
+            boolean radio = "radio".equals(action);   // (it takes a moment: Loading, or why it can't)
+            if (radio) show("loading", "Starting radio…");
+            CarBridge.ask("button", action, radio ? START_MS : ASK_MS, a -> {
+                if (!radio) return;
+                if (a == null) { if (!playing) show("error", CarBridge.ready() ? "Radio didn't start. Try again." : "Open Soranix on your phone"); }
+                else if (!a.optString("error").isEmpty()) show("error", a.optString("message", a.optString("error")));
+            });
+        }
         @Override public void onSkipToQueueItem(long qid) { CarBridge.ask("queue", String.valueOf(qid), ASK_MS, a -> { }); }
     };
 
@@ -153,7 +161,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     static final java.util.Map<String, Integer> ICONS = java.util.Map.of(
             "favorite", R.drawable.ic_car_star, "shuffle", R.drawable.ic_car_shuffle,
             "thumbsUp", R.drawable.ic_car_thumb_up, "thumbsDown", R.drawable.ic_car_thumb_down,
-            "back15", R.drawable.ic_car_back15, "forward30", R.drawable.ic_car_forward30);
+            "back15", R.drawable.ic_car_back15, "forward30", R.drawable.ic_car_forward30,
+            "radio", R.drawable.ic_car_radio);
 
     /** From the page: Up Next ({id, title, sub}), for the car. */
     static void queue(JSONArray items) {

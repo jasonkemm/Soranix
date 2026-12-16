@@ -197,6 +197,14 @@ test('a search or genre result: made into your station first', async () => {
   await assert.rejects(p('playlist', 'new:bad'), /did not make the station/);
 });
 
+test('a station from the song playing: Pandora makes it (or gives the one you have)', async () => {
+  pandora();
+  const p = await signedIn();
+  const asked = pandora({ 'station.createStation': () => ({ stationToken: 77 }), 'station.getPlaylist': () => ({ items: [song(1)] }) });
+  assert.equal((await p('playlist', 'song:trk123')).length, 1);
+  assert.deepEqual(asked.map(a => [a.method, a.body.trackToken, a.body.musicType, a.body.stationToken]), [['station.createStation', 'trk123', 'song', undefined], ['station.getPlaylist', undefined, undefined, '77']]);
+});
+
 test('search: artists, songs and genres to start a station from', async () => {
   pandora();
   const p = await signedIn();

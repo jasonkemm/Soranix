@@ -303,7 +303,7 @@
   }
 
   // our now-playing buttons for what plays (services.js's order: the car shows what fits)
-  const LABEL = { favorite: 'Add to Favorites', shuffle: 'Shuffle', thumbsUp: 'Thumbs up', thumbsDown: 'Thumbs down', back15: 'Back 15 seconds', forward30: 'Forward 30 seconds' };
+  const LABEL = { favorite: 'Add to Favorites', radio: 'Start radio', shuffle: 'Shuffle', thumbsUp: 'Thumbs up', thumbsDown: 'Thumbs down', back15: 'Back 15 seconds', forward30: 'Forward 30 seconds' };
   window.sxCarButtons = () => (info(current())?.buttons || [])
     .filter(b => LABEL[b] && (!/^(back15|forward30)$/.test(b) || (pageS()?.dur || 0) > 0))   // (a live station: nothing to skip in)
     .map(b => ({ id: b, label: t(LABEL[b]), icon: b }));
@@ -316,6 +316,7 @@
       const it = (t0 && typeof sxItemOf === 'function' && sxItemOf({ ...t0, type: 'track' })) || (typeof sxPlaying === 'function' && sxPlaying());
       return it ? cmd('favorite', it) : { error: 'nothing_playing' };
     }
+    if (b === 'radio') { const r = await window.sxStartRadio(); return r.error ? { error: r.error, message: t(r.message) } : {}; }
     if (b === 'shuffle') return T.shuffle(), {};
     if (b === 'thumbsUp' || b === 'thumbsDown') return S.track ? (await pdRate([{ id: S.track.id, name: S.track.name || '' }], b === 'thumbsUp'), {}) : { error: 'nothing_playing' };
     if (b === 'back15' || b === 'forward30') return S.player?.seek(Math.max(0, curPos() + (b === 'back15' ? -15000 : 30000))), {};

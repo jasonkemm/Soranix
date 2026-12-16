@@ -211,6 +211,42 @@
     stations: svc => webCall(svc, 'liked'),
     shuffle: shuffled,
   });
+  /* Start radio from what plays: Spotify's own song radio (a playlist Spotify makes for the song,
+     saved in your Spotify library, found through the web player) or, if Spotify won't give it,
+     songs by artists like the artist's (Deezer's list, as Discover); Pandora: a station from the
+     song. Answers { ok, name } or { error, message } (nothing pops up: the car says it). */
+  async function startRadio() {
+    const row = S.now?.[S.plCur];
+    if (!S.track || !row) return { error: 'nothing_playing', message: 'Nothing is playing' };
+    if (YT.on && YT.svc === 'pd') {
+      const rows = (await webCall('pd', 'playlist', 'song:' + (row.id || S.track.id))).map(x => ytRow(x)).filter(Boolean);
+      if (!rows.length) return { error: 'nothing_to_play', message: 'Pandora made no station from this song' };
+      playList(rows, 0);
+      return { ok: true, name: row.name };
+    }
+    if (YT.on) return { error: 'no_radio', message: 'This service has no song radio' };
+    let id = '', rows = [], saved = false;
+    // Spotify's own: the playlist it makes for the song. (Spotify keeps its made-for-you playlists from
+    // apps such as this one: when its songs can't be read, or it doesn't answer in time, the other way)
+    const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ms))]);
+    try {
+      const r = await within(window.desktop.spw('webApi', ['GET', 'https://spclient.wg.spotify.com/inspiredby-mix/v2/seed_to_playlist/' + S.track.uri + '?response-format=json']), 6000);
+      id = String(r?.mediaItems?.[0]?.uri || '').split(':')[2] || '';
+      if (id) rows = (await within(tracksOf({ type: 'playlist', id, name: 'Song radio' }), 8000)).filter(x => x?.uri && x.uri !== S.track.uri);
+    } catch (e) { console.log('[radio] spotify:', e.message); }
+    if (rows.length) {
+      saved = true;
+      window.desktop.spw('webApi', ['PUT', `https://api.spotify.com/v1/playlists/${id}/followers`, { public: false }]).catch(e => console.log('[radio] not saved:', e.message));
+    } else {   // songs by artists like this one's
+      const artist = primaryArtist(row);
+      const d = await discoverFromArtists([artist], { relatedArtists, songsBy, shuffle: shuffleArr, spread: l => spreadArtists(l) }, 1, 10, 3);
+      rows = d.rows.filter(x => x?.uri !== S.track.uri);
+      if (!rows.length) return { error: 'nothing_to_play', message: 'No songs found for a radio from ' + artist };
+    }
+    playList([row, ...rows], 0);
+    return { ok: true, name: row.name, saved };
+  }
+  root.sxStartRadio = () => startRadio().catch(e => ({ error: 'failed', message: String(e?.message || e) }));
   root.SxRemote = remote;
   root.remoteCommand = (name, value) => remote.command(name, value);
   root.remoteResume = async () => {
