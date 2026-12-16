@@ -279,6 +279,31 @@ public class CarTest {
         assertEquals(R.drawable.ic_car_star, a.get(1).getIcon());
     }
 
+    @Test public void theRadioButtonShowsStartingThenWhyItCouldntOrNothing() throws Exception {
+        PlaybackService.buttons = new JSONArray("[{id:'radio',label:'Start radio',icon:'radio'}]");
+        assertEquals(R.drawable.ic_car_radio, PlaybackService.state().getCustomActions().get(0).getIcon());
+        pageHere();
+        PlaybackService.BUTTONS.onCustomAction("radio", null);
+        assertEquals(PlaybackStateCompat.STATE_BUFFERING, PlaybackService.state().getState());
+        CarBridge.answer(lastReq(), j("{error:'no_radio', message:'This service has no song radio'}")); idle();
+        assertEquals("This service has no song radio", PlaybackService.state().getErrorMessage().toString());
+        PlaybackService.BUTTONS.onCustomAction("radio", null);
+        CarBridge.answer(lastReq(), j("{}")); idle();   // (it starts: the page tells what plays; nothing to say)
+        assertEquals(PlaybackStateCompat.STATE_BUFFERING, PlaybackService.state().getState());
+        PlaybackService.BUTTONS.onCustomAction("radio", null);
+        later(PlaybackService.START_MS);
+        assertEquals("Radio didn't start. Try again.", PlaybackService.state().getErrorMessage().toString());
+        CarBridge.pageGone(); idle();
+        PlaybackService.BUTTONS.onCustomAction("radio", null); idle();
+        assertEquals("Open Soranix on your phone", PlaybackService.state().getErrorMessage().toString());
+        PlaybackService.update(app, "Song", "", "", "", true, 0, 0);   // (playing: a late timeout says nothing)
+        pageHere();
+        PlaybackService.BUTTONS.onCustomAction("radio", null);
+        later(PlaybackService.START_MS);
+        assertNull("no error over music that plays", PlaybackService.state().getErrorMessage());
+        PlaybackService.update(app, "Song", "", "", "", false, 0, 0);
+    }
+
     @Test public void aButtonAndASongInUpNextGoToThePage() {
         pageHere();
         PlaybackService.BUTTONS.onCustomAction("favorite", null);

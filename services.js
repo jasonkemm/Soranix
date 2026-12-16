@@ -7,7 +7,7 @@
    Loaded before remote.js; also used by Node (the tests). */
 (function (root) {
   const SERVICES = {
-    spotify: { name: 'Spotify', kind: 'ondemand', liked: 'Liked Songs', buttons: ['favorite', 'shuffle', 'like', 'repeat'] },
+    spotify: { name: 'Spotify', kind: 'ondemand', liked: 'Liked Songs', buttons: ['favorite', 'radio', 'shuffle', 'like', 'repeat'] },
     ytm: { name: 'YouTube Music', kind: 'ondemand', liked: 'Liked music', buttons: ['favorite', 'shuffle', 'like', 'repeat'] },
     sc: { name: 'SoundCloud', kind: 'ondemand', liked: 'Likes', buttons: ['favorite', 'shuffle', 'like', 'repeat'] },
     lf: { name: 'Local player', kind: 'library', liked: 'All songs', buttons: ['favorite', 'shuffle', 'repeat', 'like'] },
@@ -17,7 +17,7 @@
     jf: { name: 'Jellyfin', kind: 'library', liked: 'Favorite songs', buttons: ['favorite', 'shuffle', 'like', 'repeat'] },
     rb: { name: 'Radio', kind: 'live', liked: 'Favorite stations', buttons: ['favorite', 'like'] },
     ti: { name: 'TuneIn', kind: 'live', liked: 'Favorite stations', buttons: ['favorite', 'like', 'back15', 'forward30'] },
-    pd: { name: 'Pandora', kind: 'stations', liked: 'Shuffle (all stations)', buttons: ['thumbsUp', 'thumbsDown', 'favorite', 'tired'] },
+    pd: { name: 'Pandora', kind: 'stations', liked: 'Shuffle (all stations)', buttons: ['thumbsUp', 'thumbsDown', 'favorite', 'radio', 'tired'] },
   };
   const serviceInfo = key => (Object.hasOwn(SERVICES, key) ? SERVICES[key] : null);
   if (typeof module === 'object' && module.exports) module.exports = { SERVICES, serviceInfo };
