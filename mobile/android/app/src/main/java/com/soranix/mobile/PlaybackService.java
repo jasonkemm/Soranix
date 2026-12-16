@@ -68,6 +68,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         @Override public void onSeekTo(long pos) { send("seekto", pos); }
         // the car: a tap on a list's item, one of our own buttons, a song in Up Next
         @Override public void onPlayFromMediaId(String id, Bundle extras) { carPlay(id); }
+        // "play <words> on Soranix" (voice): the page's first result; no words: play
+        @Override public void onPlayFromSearch(String query, Bundle extras) { carPlaySearch(query); }
         @Override public void onCustomAction(String action, Bundle extras) { CarBridge.ask("button", action, ASK_MS, a -> { }); }
         @Override public void onSkipToQueueItem(long qid) { CarBridge.ask("queue", String.valueOf(qid), ASK_MS, a -> { }); }
     };
@@ -85,6 +87,16 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         if (id.startsWith(CarItems.RETRY)) { if (me != null) me.notifyChildrenChanged(id.substring(CarItems.RETRY.length())); return; }
         show("loading", "Loading…");
         CarBridge.ask("play", id, START_MS, a -> {
+            if (a == null) { show("error", CarBridge.ready() ? "It didn't start. Try again." : "Open Soranix on your phone"); return; }
+            if (!a.optString("error").isEmpty()) show("error", a.optString("message", a.optString("error")));
+            else if (!a.optString("switching").isEmpty()) show("loading", a.optString("switching"));
+        });
+    }
+    /** "Play <words>" by voice: "Loading" at once, then the page plays the first thing it finds. */
+    static void carPlaySearch(String query) {
+        if (query == null || query.trim().isEmpty()) { send("play", 0); return; }
+        show("loading", "Searching for " + query.trim() + "…");
+        CarBridge.ask("playSearch", query.trim(), START_MS, a -> {
             if (a == null) { show("error", CarBridge.ready() ? "It didn't start. Try again." : "Open Soranix on your phone"); return; }
             if (!a.optString("error").isEmpty()) show("error", a.optString("message", a.optString("error")));
             else if (!a.optString("switching").isEmpty()) show("loading", a.optString("switching"));
@@ -127,7 +139,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                 .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE
                         | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
                         | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_SEEK_TO
-                        | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID | PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM);
+                        | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID | PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH | PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM);
         if (status.startsWith("loading:")) b.setState(PlaybackStateCompat.STATE_BUFFERING, 0, 0f);
         else if (status.startsWith("error:")) b.setState(PlaybackStateCompat.STATE_ERROR, posMs, 0f)
                 .setErrorMessage(PlaybackStateCompat.ERROR_CODE_APP_ERROR, status.substring(6));
@@ -261,6 +273,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         Bundle x = new Bundle();
         x.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM);
         x.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
+        x.putBoolean(MediaConstants.BROWSER_SERVICE_EXTRAS_KEY_SEARCH_SUPPORTED, true);   // (the car's search button)
         return new BrowserRoot("root", x);
     }
 
@@ -269,6 +282,22 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         shown.add(parent);
         if (CarBridge.ready()) result.detach();   // (the page answers later)
         children(parent, getPackageName(), result::sendResult);
+    }
+
+    /** The car's search: the page asks every service it can (songs, albums, playlists, stations by service). */
+    @Override
+    public void onSearch(@NonNull String query, Bundle extras, @NonNull Result<List<MediaItem>> result) {
+        if (CarBridge.ready()) result.detach();
+        search(query, getPackageName(), result::sendResult);
+    }
+
+    static void search(String query, String pkg, java.util.function.Consumer<List<MediaItem>> send) {
+        List<MediaItem> none = new ArrayList<>();
+        if (!CarBridge.ready()) { none.add(CarItems.message(CarItems.OPEN, "Open Soranix on your phone", "Then search works")); send.accept(none); return; }
+        CarBridge.ask("search", query, ASK_MS, a -> {
+            if (a == null) { none.add(CarItems.message(CarItems.OPEN, "Search didn't answer", "Try again")); send.accept(none); return; }
+            send.accept(CarItems.of(a, pkg));
+        });
     }
 
     /** A list for the car: the page's answer; no page: the one thing to do; no answer: a retry. */

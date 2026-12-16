@@ -308,3 +308,102 @@ test('New releases: no artists followed: your top artists\' instead', async () =
   c.w.api = async url => (url.startsWith('/me/following') ? { artists: { items: [] } } : url.startsWith('/me/top/artists') ? { items: [{ id: 'r2' }] } : own(url));
   same((await c.ask('list', 'lib:spotify:new')).data.items.map(x => x.title), ['Newest', 'Middle']);
 });
+
+// ---------------------------------------------------------------- search
+
+function searchPage({ svc = 'ytm', services, answers, ...extra } = {}) {
+  const sv = k => ({ key: k, name: SERVICES[k].name, current: k === svc });
+  const c = carPage({ svc, answers, services: (services || ['ytm', 'pd', 'rb', 'ti', 'spotify']).map(sv) });
+  const asked = [], played = [];
+  Object.assign(c.w, {
+    webCall: async (s, fn, q, f) => {
+      asked.push([s, fn, q, f]);
+      if (s === 'pd') return { items: [{ type: 'playlist', id: 'new:R1', name: 'Gary Allan', sub: 'New station • from the artist' }] };
+      if (s === 'rb') return { items: [{ kind: 'track', videoId: 'r1', title: 'Gary FM', img: 'https://r1.png' }, { kind: 'track', title: 'no id' }] };
+      if (s === 'ti') return f === 'albums' ? { items: [{ type: 'album', id: 'p7', name: 'Gary Talks', sub: 'Podcast' }] } : { items: [{ kind: 'track', videoId: 't1', title: 'Gary Radio' }] };
+      if (s === 'ytm') return f === 'albums' ? { items: [{ type: 'album', id: 'al', name: 'Ruins', sub: 'Gary Allan • 2013' }, { type: 'artist', id: 'ar', name: 'Gary Allan' }] }
+        : f === 'playlists' ? { items: [{ type: 'playlist', id: 'pl', name: 'Gary mix', sub: 'YouTube Music' }] }
+        : { items: [{ kind: 'track', title: 'Smoke Rings', artists: ['Gary Allan'], videoId: 'v1' }, { kind: 'track', title: 'Songs', artists: ['Gary Allan', 'Friend'], videoId: 'v2' }, { kind: 'track', title: '', videoId: 'bad' }] };
+      throw new Error('not asked: ' + s);
+    },
+    ytItem: it => (it.kind === 'track' && it.title ? { name: it.title, artist: it.artists.join(', '), img: it.img || '' } : null),
+    mapTrack: t => (t ? { name: t.name, artist: t.artists.map(a => a.name).join(', '), img: t.album?.images?.[0]?.url } : null),
+    playList: async (rows, i) => played.push([rows.map(r => r.name), i]),
+    SEARCHCMD: { forSpotify: q => q + ' (spotify)' },
+    ...extra,
+  });
+  return { ...c, searched: asked, played };
+}
+
+test('search: the playing service first (songs, albums, playlists), then the others\' stations, albums and playlists, each under its service', async () => {
+  const c = searchPage();
+  const r = (await c.ask('search', 'gary allan')).data;
+  assert.equal(r.style, 'list');
+  same(r.items.map(x => [x.group, x.id, x.title, x.sub]), [
+    ['YouTube Music', 'song:1', 'Smoke Rings', 'Gary Allan'], ['YouTube Music', 'song:2', 'Songs', 'Gary Allan, Friend'],
+    ['YouTube Music', 'item:ytm:album:al', 'Ruins', 'Gary Allan • 2013'], ['YouTube Music', 'item:ytm:playlist:pl', 'Gary mix', 'YouTube Music'],
+    ['Pandora', 'item:pd:playlist:new:R1', 'Gary Allan', 'New station • from the artist'],
+    ['Radio', 'item:rb:station:r1', 'Gary FM', 'Radio · station'],
+    ['TuneIn', 'item:ti:station:t1', 'Gary Radio', 'TuneIn · station'], ['TuneIn', 'item:ti:album:p7', 'Gary Talks', 'Podcast'],
+    ['Not searched', 'open', 'Not searched while another service plays', 'Spotify']]);
+  assert.ok(r.items.every(x => x.style === 'list'));
+  same(c.searched.filter(a => a[0] === 'pd'), [['pd', 'findPage', 'gary allan', 'playlists']], 'Pandora: stations from an artist, song or genre');
+  same(c.searched.filter(a => a[0] === 'ytm').map(a => a[3]), ['', 'albums', 'playlists']);
+});
+
+test('search: a tapped song plays with the songs found after it', async () => {
+  const c = searchPage();
+  await c.ask('search', 'gary');
+  same((await c.ask('play', 'song:2', 2)).data, {});
+  same(c.played, [[['Smoke Rings', 'Songs'], 1]]);
+  same((await c.ask('play', 'song:999', 3)).data, { error: 'not_found', message: 'Search again' }, 'an old search\'s song: asked again');
+});
+
+test('search: a list or station of another service plays like any tap (switching to it)', async () => {
+  const c = searchPage();
+  await c.ask('search', 'gary');
+  same((await c.ask('play', 'item:pd:playlist:new:R1', 2)).data, {});
+  same(c.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'pd', kind: 'playlist', id: 'new:R1', name: 'Gary Allan', sub: 'New station • from the artist', img: '', key: 'pd:playlist:new:R1' });
+});
+
+test('search in Spotify while it plays: songs, albums and playlists, with the search commands', async () => {
+  const c = searchPage({ svc: 'spotify', services: ['spotify', 'pd'] });
+  c.w.api = async url => {
+    c.searched.push(['api', url]);
+    return { tracks: { items: [{ name: 'Smoke Rings', artists: [{ name: 'Gary Allan' }], album: { images: [{ url: 'https://s.jpg' }] } }, null] },
+      albums: { items: [{ id: 'a1', name: 'Ruins', artists: [{ name: 'Gary Allan' }], images: [{ url: 'https://a.jpg' }] }, null] },
+      playlists: { items: [{ id: 'p1', name: 'Country', owner: { display_name: 'Spotify' }, images: [] }, null] } };
+  };
+  const r = (await c.ask('search', 'gary')).data;
+  same(r.items.map(x => [x.group, x.id, x.title, x.sub]), [['Spotify', 'song:1', 'Smoke Rings', 'Gary Allan'], ['Spotify', 'item:spotify:album:a1', 'Ruins', 'Gary Allan'],
+    ['Spotify', 'item:spotify:playlist:p1', 'Country', 'Spotify'], ['Pandora', 'item:pd:playlist:new:R1', 'Gary Allan', 'New station • from the artist']]);
+  assert.equal(r.items[0].img, 'https://s.jpg');
+  same(c.searched.find(a => a[0] === 'api'), ['api', '/search?q=gary%20(spotify)&type=track,album,playlist&limit=6']);
+});
+
+test('search: another service playing: Spotify and YouTube Music can\'t be asked, and the car says so; a slow or failing service is left out', async () => {
+  const c = searchPage({ svc: 'pd', services: ['pd', 'ytm', 'spotify', 'rb', 'lf'],
+    webCall: async (s, fn, q, f) => { if (s === 'rb') throw new Error('offline'); return { items: [{ type: 'playlist', id: 'new:R1', name: 'Gary Allan', sub: '' }] }; } });
+  const r = (await c.ask('search', 'gary')).data;
+  same(r.items.map(x => [x.group, x.id, x.sub]), [['Pandora', 'item:pd:playlist:new:R1', 'Pandora · playlist'], ['Not searched', 'open', 'YouTube Music, Spotify']], 'the Local player: nothing to search, nothing said');
+  const slow = searchPage({ svc: 'pd', services: ['pd'], webCall: () => new Promise(() => {}) });
+  slow.w.setTimeout = (f, ms) => setTimeout(f, ms === 6000 ? 5 : ms);
+  same((await slow.ask('search', 'gary')).data.items.map(x => [x.id, x.title, x.sub]), [['open', 'Nothing found', 'gary']]);
+});
+
+test('search: nothing typed: nothing; nothing found: said', async () => {
+  const c = searchPage({ services: ['rb'] });
+  same((await c.ask('search', '  ')).data.items, []);
+  c.w.webCall = async () => ({ items: [] });
+  same((await c.ask('search', 'zzz', 2)).data.items.map(x => [x.id, x.title]), [['open', 'Nothing found']]);
+});
+
+test('"play Gary Allan" by voice: the first result plays; nothing found: why', async () => {
+  const c = searchPage();
+  same((await c.ask('playSearch', 'gary allan')).data, {});
+  same(c.played, [[['Smoke Rings', 'Songs'], 0]]);
+  const live = searchPage({ svc: 'ytm', services: ['ytm', 'pd'], webCall: async (s, fn, q, f) => (s === 'ytm' ? { items: [] } : { items: [{ type: 'playlist', id: 'new:R1', name: 'Gary Allan', sub: '' }] }), answers: { play_item: { switching: 'pd' } } });
+  same((await live.ask('playSearch', 'gary')).data, { switching: 'Switching to Pandora…' });
+  const none = searchPage({ services: ['rb'], webCall: async () => ({ items: [] }) });
+  same((await none.ask('playSearch', 'zzz')).data, { error: 'nothing_to_play', message: 'Nothing found for zzz' });
+});
