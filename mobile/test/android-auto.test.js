@@ -157,7 +157,9 @@ function libPage(extra = {}) {
 }
 
 test('Spotify in the car: its playlists and saved albums, with covers', async () => {
-  const c = libPage();
+  const store = {};
+  const c = libPage({ svc: 'spotify' });
+  c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
   same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'Spotify · playlist', img: 'https://p1.jpg', covers: [], tile: { name: 'Spotify', color: '#1DB954' } }]);
   same((await c.ask('list', 'lib:spotify:albums', 2)).data.items.map(x => [x.id, x.title, x.img]), [['item:spotify:album:a1', 'Takk', 'https://a1.jpg']]);
 });
@@ -184,7 +186,7 @@ test('YouTube Music not playing: its playlists from the saved copy (its hidden p
 });
 
 test('a tap on something from a library: played with its name and cover', async () => {
-  const c = libPage();
+  const c = libPage({ svc: 'spotify' });
   await c.ask('list', 'lib:spotify:playlists');
   await c.ask('play', 'item:spotify:playlist:p1', 2);
   same(c.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'spotify', kind: 'playlist', id: 'p1', name: 'Road trip', sub: 'me', img: 'https://p1.jpg', key: 'spotify:playlist:p1' });
@@ -222,4 +224,23 @@ test('a longer list starts with A–Z: only the letters there are, then a letter
 test('TuneIn\'s folders keep their place after the stations', async () => {
   const c = libPage();
   same((await c.ask('list', 'lib:ti:dir:c=music')).data.items.map(x => x.id), ['item:ti:station:s1', 'item:ti:album:p7', 'lib:ti:dir:c=jazz']);
+});
+
+test('Spotify while another service plays: its saved playlists and albums (Soranix asks Spotify nothing then)', async () => {
+  const store = { playlistsCache: [{ id: 'p9', name: 'Kept list', owner: 'me', img: 'https://k.jpg' }] };
+  const c = libPage({ svc: 'pd' });
+  c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+  c.w.api = async () => { throw new Error('not available with YouTube Music'); };
+  same((await c.ask('list', 'lib:spotify:playlists')).data.items.map(x => [x.id, x.title, x.img]), [['item:spotify:playlist:p9', 'Kept list', 'https://k.jpg']]);
+  same((await c.ask('list', 'lib:spotify:albums', 2)).data.items.map(x => [x.id, x.title]), [['open', 'Play something from Spotify once']], 'no saved albums yet: says so');
+  store.carSpotifyAlbums = [{ id: 'a1', name: 'Takk', sub: 'Sigur Rós', img: 'https://a1.jpg' }];
+  same((await c.ask('list', 'lib:spotify:albums', 3)).data.items.map(x => [x.id, x.title]), [['item:spotify:album:a1', 'Takk']]);
+});
+
+test('Spotify playing: its saved albums are kept for later', async () => {
+  const store = {};
+  const c = libPage({ svc: 'spotify' });
+  c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+  await c.ask('list', 'lib:spotify:albums');
+  same(store.carSpotifyAlbums, [{ id: 'a1', name: 'Takk', sub: 'Sigur Rós', img: 'https://a1.jpg' }]);
 });
