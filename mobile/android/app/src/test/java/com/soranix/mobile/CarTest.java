@@ -191,6 +191,72 @@ public class CarTest {
         assertTrue(asked.isEmpty());
     }
 
+    // ---------------------------------------------------------------- search
+
+    @Test public void aSearchIsAskedOfThePageAndItsResultsShown() {
+        pageHere();
+        List<MediaItem> got = new ArrayList<>();
+        PlaybackService.search("gary allan", PKG, got::addAll);
+        assertEquals(lastReq() + " search gary allan", asked.get(0));
+        CarBridge.answer(lastReq(), j("{style:'list', items:[{id:'song:1', title:'Smoke Rings', group:'Spotify'}, {id:'item:pd:playlist:new:R1', title:'Gary Allan', group:'Pandora'}]}"));
+        idle();
+        assertEquals(2, got.size());
+        assertEquals("song:1", got.get(0).getMediaId());
+        assertEquals("Pandora", got.get(1).getDescription().getExtras().getString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+    }
+
+    @Test public void aSearchWithNoPageOrNoAnswerSaysSo() {
+        List<MediaItem> got = new ArrayList<>();
+        PlaybackService.search("x", PKG, got::addAll); idle();
+        assertEquals("Open Soranix on your phone", got.get(0).getDescription().getTitle().toString());
+        pageHere();
+        got.clear();
+        PlaybackService.search("x", PKG, got::addAll);
+        later(PlaybackService.ASK_MS);
+        assertEquals("Search didn't answer", got.get(0).getDescription().getTitle().toString());
+    }
+
+    @Test public void theServiceAnswersTheCarsSearch() {
+        PlaybackService.session = null;
+        PlaybackService s = org.robolectric.Robolectric.buildService(PlaybackService.class).create().get();
+        pageHere();
+        final List<MediaItem> got = new ArrayList<>();
+        @SuppressWarnings("unchecked")
+        androidx.media.MediaBrowserServiceCompat.Result<List<MediaItem>> r = org.mockito.Mockito.mock(androidx.media.MediaBrowserServiceCompat.Result.class);
+        org.mockito.Mockito.doAnswer(i -> { got.addAll(i.getArgument(0)); return null; }).when(r).sendResult(org.mockito.ArgumentMatchers.any());
+        s.onSearch("rock", null, r);
+        org.mockito.Mockito.verify(r).detach();
+        assertEquals(lastReq() + " search rock", asked.get(0));
+        CarBridge.answer(lastReq(), j("{items:[{id:'song:9', title:'Rock'}]}")); idle();
+        assertEquals("song:9", got.get(0).getMediaId());
+    }
+
+    @Test public void aSpokenSearchShowsSearchingThenWhatThePageSays() {
+        pageHere();
+        PlaybackService.BUTTONS.onPlayFromSearch("gary allan", null);
+        assertEquals(PlaybackStateCompat.STATE_BUFFERING, PlaybackService.state().getState());
+        assertEquals(lastReq() + " playSearch gary allan", asked.get(asked.size() - 1));
+        CarBridge.answer(lastReq(), j("{error:'nothing_to_play', message:'Nothing found for gary allan'}")); idle();
+        assertEquals("Nothing found for gary allan", PlaybackService.state().getErrorMessage().toString());
+        PlaybackService.BUTTONS.onPlayFromSearch(" x ", null);
+        CarBridge.answer(lastReq(), j("{switching:'Switching to Pandora…'}")); idle();
+        assertEquals("Switching to Pandora…", PlaybackService.metadata().getString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE));
+        PlaybackService.BUTTONS.onPlayFromSearch("y", null);
+        later(PlaybackService.START_MS);
+        assertEquals("It didn't start. Try again.", PlaybackService.state().getErrorMessage().toString());
+    }
+
+    @Test public void aSpokenSearchWithNoWordsJustPlaysAndWithNoPageSaysToOpenSoranix() {
+        pageHere();
+        PlaybackService.carPlaySearch("  ");
+        PlaybackService.carPlaySearch(null);
+        // (no words: the page's own play button; nothing asked)
+        assertTrue(asked.toString(), asked.stream().noneMatch(a -> a.contains("playSearch")));
+        CarBridge.pageGone(); idle();
+        PlaybackService.carPlaySearch("gary"); idle();
+        assertEquals("Open Soranix on your phone", PlaybackService.state().getErrorMessage().toString());
+    }
+
     // ---------------------------------------------------------------- our buttons, Up Next
 
     @Test public void ourButtonsInOrderOnlyThoseWithAPicture() throws Exception {
@@ -228,6 +294,8 @@ public class CarTest {
         android.os.Bundle x = s.onGetRoot("com.google.android.projection.gearhead", 1, null).getExtras();
         assertEquals("root", s.onGetRoot("x", 1, null).getRootId());
         assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, x.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE));
+        assertTrue("the car shows its search button", x.getBoolean(MediaConstants.BROWSER_SERVICE_EXTRAS_KEY_SEARCH_SUPPORTED));
+        assertTrue((PlaybackService.state().getActions() & PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH) != 0);
         CarBridge.onReady.run();   // (the page back: the lists it had open, again; none yet)
         PlaybackService.carPlay(CarItems.RETRY + "tab:favs");   // (a retry: that list again)
     }

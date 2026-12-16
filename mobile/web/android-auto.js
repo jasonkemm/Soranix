@@ -156,6 +156,74 @@
     return { items: [] };
   }
 
+  // ---- search: what you type or say, asked of every service that can be asked now. The service
+  // playing: its songs, albums and playlists (a song plays with the results after it); the others:
+  // their stations, albums and playlists (a tap switches to that service). Spotify and YouTube
+  // Music are only asked while they play (Soranix asks Spotify nothing otherwise; YouTube Music's
+  // page is hidden then): the car says so.
+  const PER = 6, SEARCH_MS = 6000;
+  const ASKS = { pd: ['playlists'], rb: [''], ti: ['', 'albums'], nd: ['albums'], px: ['albums'], sc: ['albums'] };
+  const OWN_ASKS = { ...ASKS, nd: ['', 'albums'], px: ['', 'albums'], sc: ['', 'albums'], ytm: ['', 'albums', 'playlists'] };
+  const songs = new Map();   // 'song:N' -> { rows, index }: the songs a search found, for a tap to play
+  let songN = 0;
+  const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+  const artistsOf = r => r.artist || (r.artists || []).map(a => a?.name || a).join(', ');
+  // null: this service can't be asked now; { songs, lists }: what it found
+  async function searchSvc(svc, q) {
+    const own = svc === current(), live = info(svc)?.kind === 'live';
+    const out = { songs: [], lists: [] };
+    const add = (kind, x, sub) => out.lists.push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
+    if (svc === 'spotify') {
+      if (!own) return null;
+      const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
+      const j = await api(`/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`);
+      for (const x of j.tracks?.items || []) { const r = x && mapTrack(x); if (r) out.songs.push(r); }
+      for (const a of j.albums?.items || []) if (a?.id) add('album', { id: a.id, name: a.name, img: spImg(a) }, (a.artists || []).map(z => z.name).join(', '));
+      for (const p of j.playlists?.items || []) if (p?.id) add('playlist', { id: p.id, name: p.name, img: spImg(p) }, p.owner?.display_name || '');
+      return out;
+    }
+    const asks = (own ? OWN_ASKS : ASKS)[svc];
+    if (!asks?.length) return svc === 'ytm' ? null : out;   // (YouTube Music's hidden page isn't there; the Local player has nothing to ask)
+    const pages = await Promise.all(asks.map(f => webCall(svc, 'findPage', q, f).catch(() => ({ items: [] }))));
+    for (const it of pages.flatMap(r => r?.items || [])) {
+      if (it.kind === 'track') {
+        if (live) { if (it.videoId) add('station', { id: it.videoId, name: it.title, img: it.imgLarge || it.img }, ''); }
+        else if (own) { const r = ytItem(it); if (r) out.songs.push(r); }
+      } else if (it.type === 'album') add('album', it, it.sub);
+      else if (it.type === 'playlist') add('playlist', it, it.sub);
+    }
+    return out;
+  }
+  async function search(q) {
+    q = String(q || '').trim();
+    if (!q) return { items: [] };
+    const svcs = (await cmd('services')).services.map(s => s.key).sort((a, b) => (b === current()) - (a === current()));
+    const got = await Promise.all(svcs.map(s => within(searchSvc(s, q), SEARCH_MS).catch(() => undefined)));
+    songs.clear();
+    const items = [], skipped = [];
+    got.forEach((r, i) => {
+      const group = svcName(svcs[i]);
+      if (r === null) return skipped.push(group);
+      if (!r) return;   // (slow or failed: left out)
+      const all = r.songs.slice(0, PER);
+      all.forEach((s, j) => {
+        const id = 'song:' + (++songN);
+        songs.set(id, { rows: all, index: j });
+        items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', group, style: 'list', tile: { name: group, color: color(svcs[i]) } });
+      });
+      for (const it of r.lists.slice(0, PER)) items.push({ ...row(it, true), group, style: 'list' });
+    });
+    if (skipped.length) items.push({ id: 'open', title: t('Not searched while another service plays'), sub: skipped.join(', '), noIcon: true, style: 'list', group: t('Not searched') });
+    if (!items.some(x => x.id !== 'open')) items.unshift({ id: 'open', title: t('Nothing found'), sub: q, noIcon: true, style: 'list' });
+    return { style: 'list', items };
+  }
+  // "play <words>" by voice: the first result (the playing service's first song, else the first list)
+  async function playSearch(q) {
+    const first = (await search(q)).items.find(x => x.id !== 'open');
+    if (!first) return { error: 'nothing_to_play', message: `${t('Nothing found for')} ${q}` };
+    return play(first.id);
+  }
+
   async function list(id) {
     if (id === 'root') return { items: [['tab:recent', 'Recent'], ['tab:favs', 'Favorites'], ['tab:svcs', 'Services']].map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
     if (id === 'tab:recent') return { style: 'list', items: (await cmd('recent')).items.map(row) };
@@ -187,6 +255,12 @@
     player_not_ready: t('The player is still starting - try again in a second'), could_not_load: `${t('Could not load')} ${it.name || ''}: ${r.message || ''}`,
   }[r.error] || t('Could not play it'));
   async function play(id) {
+    if (String(id).startsWith('song:')) {
+      const s = songs.get(id);
+      if (!s) return { error: 'not_found', message: t('Search again') };
+      await playList(s.rows, s.index);
+      return {};
+    }
     const it = await itemOf(String(id).replace(/^item:/, ''));
     const r = await cmd('play_item', { item: it, start: it.index || 0 });
     if (r.switching) return { switching: `${t('Switching to')} ${svcName(r.switching)}…` };
@@ -214,10 +288,13 @@
     return { error: 'unknown_button' };
   }
 
+  window.sxCarSearch = search;   // (the car's search, also for a check from outside)
   async function answer(what, arg) {
     if (what === 'list') return list(arg);
     if (what === 'play') return play(arg);
     if (what === 'button') return button(arg);
+    if (what === 'search') return search(arg);
+    if (what === 'playSearch') return playSearch(arg);
     if (what === 'queue') { const i = Number(arg); if (pageS()?.now?.[i]) playIndex(i); return {}; }
     return { error: 'unknown' };
   }
