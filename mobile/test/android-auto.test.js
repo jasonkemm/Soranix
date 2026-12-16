@@ -56,7 +56,9 @@ test('Services: each one, the playing one said; inside: its liked list, then its
   const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'pd', name: 'Pandora', current: false }],
     favorites: [fav('pd', 'playlist', 'st1', 'Tom Petty Radio'), fav('pd', 'liked', 'liked', 'Shuffle (all stations)'), fav('ytm', 'playlist', 'p', 'Gym')] });
   same((await c.ask('list', 'tab:svcs')).data.items.map(x => [x.id, x.title, x.sub, x.browsable]), [['svc:ytm', 'YouTube Music', 'Playing now', true], ['svc:pd', 'Pandora', '', true]]);
-  same((await c.ask('list', 'svc:pd', 2)).data.items.map(x => [x.id, x.title]), [['item:pd:liked:liked', 'Shuffle (all stations)'], ['item:pd:playlist:st1', 'Tom Petty Radio']]);
+  same((await c.ask('list', 'svc:pd', 2)).data.items.map(x => [x.id, x.title, x.browsable || false, x.group || '']), [
+    ['item:pd:liked:liked', 'Shuffle (all stations)', false, ''], ['lib:pd:playlists', 'Stations', true, ''], ['lib:pd:genres', 'Your genres', true, ''],
+    ['item:pd:playlist:st1', 'Tom Petty Radio', false, 'Your favorites']]);
   same((await c.ask('list', 'nope', 3)).data.items, []);
 });
 
@@ -130,4 +132,61 @@ test('Favorites changed, here or in the library: the car\'s lists again', async 
   await c.w.remoteCommand('favorite', fav('rb', 'station', 's', 'S'));
   await c.w.remoteCommand('recent');
   assert.equal(c.p.called('carChanged').length, 1);
+});
+
+// ---------------------------------------------------------------- each service's library
+
+function libPage(extra = {}) {
+  const c = carPage({ svc: extra.svc || 'ytm' });
+  Object.assign(c.w, {
+    api: async url => (url.startsWith('/me/playlists') ? { items: [{ id: 'p1', name: 'Road trip', owner: { display_name: 'me' }, images: [{ url: 'https://p1.jpg' }] }, null] }
+      : { items: [{ album: { id: 'a1', name: 'Takk', artists: [{ name: 'Sigur Rós' }], images: [{ url: 'https://a1.jpg' }] } }] }),
+    webCall: async (svc, fn, arg) => {
+      if (fn === 'playlists') return [{ id: 'q', name: 'QuickMix', quickMix: true }, { id: 'z', name: 'Zed Radio' }, { id: 'a', name: 'Abba Radio', img: 'https://a.png' }];
+      if (fn === 'liked') return [{ videoId: 's9', title: 'NRJ', img: 'https://n.png' }];
+      if (fn === 'home') return [{ title: 'Your stations', items: [] }, { title: 'Rock', items: [{ id: 'new:g1', name: 'Classic Rock' }] }];
+      if (fn === 'browse') return [{ kind: 'track', videoId: 's1', title: 'Jazz FM' }, { type: 'album', id: 'p7', name: 'A podcast' }, { type: 'playlist', id: 'c=jazz', name: 'Jazz' }];
+      return [];
+    },
+    DB: { get: async k => (k === 'ytm:playlists' ? { v: [{ id: 'old', name: 'Kept playlist' }] } : null) },
+    LS: { get: (k, d) => d },
+    TI_BROWSE: [['tib:c=music', 'Music']],
+    ...extra,
+  });
+  return c;
+}
+
+test('Spotify in the car: its playlists and saved albums, with covers', async () => {
+  const c = libPage();
+  same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'Spotify · playlist', img: 'https://p1.jpg', covers: [], tile: { name: 'Spotify', color: '#1DB954' } }]);
+  same((await c.ask('list', 'lib:spotify:albums', 2)).data.items.map(x => [x.id, x.title, x.img]), [['item:spotify:album:a1', 'Takk', 'https://a1.jpg']]);
+});
+
+test('Pandora in the car: your stations (no Shuffle, sorted as chosen), your genres and their stations', async () => {
+  const c = libPage({ pdSorted: (l, how) => l.slice().sort((a, b) => a.name.localeCompare(b.name)), pdSortNow: () => 'az' });
+  same((await c.ask('list', 'lib:pd:playlists')).data.items.map(x => x.title), ['Abba Radio', 'Zed Radio']);
+  same((await c.ask('list', 'lib:pd:genres', 2)).data.items.map(x => [x.id, x.title]), [['lib:pd:genre:0', 'Rock']]);
+  same((await c.ask('list', 'lib:pd:genre:0', 3)).data.items.map(x => x.id), ['item:pd:playlist:new:g1']);
+});
+
+test('Radio and TuneIn in the car: favourite stations one by one; TuneIn\'s directory, folder by folder', async () => {
+  const c = libPage();
+  same((await c.ask('list', 'lib:rb:stations')).data.items.map(x => [x.id, x.title]), [['item:rb:station:s9', 'NRJ']]);
+  same((await c.ask('list', 'lib:ti:browse', 2)).data.items.map(x => [x.id, x.title, x.browsable]), [['lib:ti:dir:c=music', 'Music', true]]);
+  same((await c.ask('list', 'lib:ti:dir:c=music', 3)).data.items.map(x => [x.id, x.browsable || false]), [['item:ti:station:s1', false], ['item:ti:album:p7', false], ['lib:ti:dir:c=jazz', true]]);
+});
+
+test('YouTube Music not playing: its playlists from the saved copy (its hidden page isn\'t running)', async () => {
+  const c = libPage({ svc: 'pd' });
+  same((await c.ask('list', 'lib:ytm:playlists')).data.items.map(x => x.title), ['Kept playlist']);
+  const live = libPage({ svc: 'ytm' });
+  same((await live.ask('list', 'lib:ytm:playlists')).data.items.map(x => x.title), ['QuickMix', 'Zed Radio', 'Abba Radio'], 'playing: asked live');
+});
+
+test('a tap on something from a library: played with its name and cover', async () => {
+  const c = libPage();
+  await c.ask('list', 'lib:spotify:playlists');
+  await c.ask('play', 'item:spotify:playlist:p1', 2);
+  same(c.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'spotify', kind: 'playlist', id: 'p1', name: 'Road trip', sub: 'me', img: 'https://p1.jpg', key: 'spotify:playlist:p1' });
+  same((await c.ask('list', 'lib:nope:what', 3)).data.items, []);
 });
