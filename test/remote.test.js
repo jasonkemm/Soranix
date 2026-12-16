@@ -103,6 +103,33 @@ test('Recent: 30 kept, 12 shown', async () => {
   assert.equal(items[0].id, 's39');
 });
 
+test('Most played: counted per start, most first (a tie: the more recent), played at least twice', async () => {
+  const p = player();
+  const road = { svc: 'spotify', kind: 'playlist', id: 'p1', name: 'Road trip' };
+  for (const [it, times] of [[road, 3], [station('rb', 's1', 'Jazz FM'), 2], [station('pd', 'a', 'Rock'), 2], [station('ti', 'once', 'Once'), 1]]) {
+    for (let i = 0; i < times; i++) { p.clock += 1000; p.remote.recentAdd(it, i); }
+  }
+  const { items } = await p.cmd('mostPlayed');
+  same(items.map(x => [x.id, x.plays]), [['p1', 3], ['a', 2], ['s1', 2]], 'Rock was played after Jazz FM; Once only once');
+  same(Object.keys(items[0]).sort(), ['covers', 'id', 'img', 'key', 'kind', 'name', 'plays', 'sub', 'svc'].filter(k => k in items[0]).sort(), 'what an item is, plus its plays (no time or place in a list)');
+  same((await p.cmd('mostPlayed', { svc: 'pd' })).items.map(x => x.id), ['a']);
+  same((await p.cmd('mostPlayed', { limit: 1 })).items.map(x => x.id), ['p1']);
+  await p.cmd('favorite', road);
+  same((await p.cmd('mostPlayed', { unfavorited: true })).items.map(x => x.id), ['a', 's1'], 'a favorite is already at hand');
+});
+
+test('Most played: only the 200 most played are kept (the least, then the oldest, go)', async () => {
+  const p = player();
+  for (let i = 0; i < 205; i++) { p.clock += 1; p.remote.recentAdd(station('rb', 's' + i, 'S' + i)); }
+  p.remote.recentAdd(station('rb', 's0', 'S0'));   // (played again: now twice)
+  p.clock += 1; p.remote.recentAdd(station('rb', 's300', 'S300'));
+  const plays = p.deps.ls.get('sxPlays');
+  assert.equal(Object.keys(plays).length, 200);
+  assert.ok(plays['rb:station:s0'], 'a more played one stays');
+  assert.ok(!plays['rb:station:s1'], 'the oldest of the once-played goes');
+  assert.ok(plays['rb:station:s300']);
+});
+
 test('Recent: something without a service, kind or id is not kept', () => {
   const p = player();
   p.remote.recentAdd({ svc: 'rb', kind: 'station' });
@@ -419,4 +446,25 @@ test('in the page: Spotify\'s top songs and Discover\'s mix play as lists', asyn
   await w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'view', id: 'discover' } });
   same(asked, ['/me/top/tracks?limit=50&time_range=medium_term']);
   same(did.map(x => x[1]), [['t1', 't2'], ['d1']]);
+});
+
+test('in the page: "Search <service>" from the car plays the songs that service finds (Spotify, and the others by their own search)', async () => {
+  const asked = [];
+  const sp = inPage({
+    YT: { on: false }, S: { now: [], plCur: 0, deviceId: 'dev' },
+    api: async url => { asked.push(url); return { tracks: { items: [{ id: 't1' }, { id: 't2' }] } }; },
+    mapTrack: t => ({ id: t.id }),
+    SEARCHCMD: { forSpotify: q => q + ' (cmd)' },
+  });
+  await sp.w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'view', id: 'search:luke combs' } });
+  same(asked, ['/search?q=luke%20combs%20(cmd)&type=track&limit=10']);
+  same(sp.did.map(x => x[1]), [['t1', 't2']]);
+  // (without the search commands: the words as they are)
+  const bare = inPage({ YT: { on: false }, S: { now: [], plCur: 0, deviceId: 'dev' }, api: async url => { asked.push(url); return {}; }, mapTrack: t => t });
+  await bare.w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'view', id: 'search:abba' } });
+  assert.equal(asked.at(-1), '/search?q=abba&type=track&limit=10');
+  const yt = inPage({ YT: { on: true, svc: 'ytm', ready: true }, ytItem: x => ({ id: x.videoId, name: x.title }),
+    webCall: async (svc, fn, q, f) => ({ items: [{ kind: 'track', videoId: 'v1', title: 'A' }, { type: 'album', id: 'al' }, { kind: 'track', videoId: 'v2', title: 'B' }] }) });
+  await yt.w.remoteCommand('play_item', { item: { svc: 'ytm', kind: 'view', id: 'search:abba' } });
+  same(yt.did, [['play', ['v1', 'v2'], 0]]);
 });
