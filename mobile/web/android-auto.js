@@ -156,11 +156,13 @@
     return { items: [] };
   }
 
-  // ---- search: what you type or say, asked of every service that can be asked now. The service
-  // playing: its songs, albums and playlists (a song plays with the results after it); the others:
-  // their stations, albums and playlists (a tap switches to that service). Spotify and YouTube
-  // Music are only asked while they play (Soranix asks Spotify nothing otherwise; YouTube Music's
-  // page is hidden then): the car says so.
+  // ---- search: what you type or say, asked of every service that can be asked now. Each service
+  // shows your own matching playlists and stations first (from what Soranix already has, so also
+  // for services that don't play now), then the service's search: the playing service's songs,
+  // albums and playlists (a song plays with the results after it), the others' stations, albums
+  // and playlists (a tap switches to that service). Spotify and YouTube Music are only asked while
+  // they play (Soranix asks Spotify nothing otherwise; YouTube Music's page is hidden then): they
+  // get one row, "Search <service> for ...", which switches to it and plays what it finds.
   const PER = 6, SEARCH_MS = 6000;
   const ASKS = { pd: ['playlists'], rb: [''], ti: ['', 'albums'], nd: ['albums'], px: ['albums'], sc: ['albums'] };
   const OWN_ASKS = { ...ASKS, nd: ['', 'albums'], px: ['', 'albums'], sc: ['', 'albums'], ytm: ['', 'albums', 'playlists'] };
@@ -168,13 +170,23 @@
   let songN = 0;
   const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
   const artistsOf = r => r.artist || (r.artists || []).map(a => a?.name || a).join(', ');
-  // null: this service can't be asked now; { songs, lists }: what it found
+  const words = q => String(q).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // your own playlists / stations of a service whose name has all the words
+  async function mineOf(svc, q) {
+    if (info(svc)?.kind === 'live' || svc === 'lf') return [];
+    const w = words(q);
+    if (!w.length) return [];
+    const mine = svc === 'spotify' ? (LS.get('playlistsCache', []) || []).filter(Boolean).map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: '', img: p.imgLarge || p.img || '' })) : await playlistsOf(svc);   // (Spotify's saved copy: no request for a search)
+    return mine.filter(it => { const n = words(it.name).join(' '); return w.every(x => n.includes(x)); })
+      .map(it => ({ ...it, sub: t(svc === 'pd' ? 'Your station' : 'Your playlist') }));
+  }
+  // { songs, lists, offer }: what it found; offer: it can't be asked now (the car offers to switch)
   async function searchSvc(svc, q) {
     const own = svc === current(), live = info(svc)?.kind === 'live';
-    const out = { songs: [], lists: [] };
+    const out = { songs: [], lists: await mineOf(svc, q).catch(() => []), offer: false };
     const add = (kind, x, sub) => out.lists.push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
     if (svc === 'spotify') {
-      if (!own) return null;
+      if (!own) return { ...out, offer: true };
       const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
       const j = await api(`/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`);
       for (const x of j.tracks?.items || []) { const r = x && mapTrack(x); if (r) out.songs.push(r); }
@@ -182,8 +194,8 @@
       for (const p of j.playlists?.items || []) if (p?.id) add('playlist', { id: p.id, name: p.name, img: spImg(p) }, p.owner?.display_name || '');
       return out;
     }
-    const asks = (own ? OWN_ASKS : ASKS)[svc];
-    if (!asks?.length) return svc === 'ytm' ? null : out;   // (YouTube Music's hidden page isn't there; the Local player has nothing to ask)
+    if (svc === 'ytm' && !own) return { ...out, offer: true };
+    const asks = (own ? OWN_ASKS : ASKS)[svc] || [];
     const pages = await Promise.all(asks.map(f => webCall(svc, 'findPage', q, f).catch(() => ({ items: [] }))));
     for (const it of pages.flatMap(r => r?.items || [])) {
       if (it.kind === 'track') {
@@ -200,26 +212,26 @@
     const svcs = (await cmd('services')).services.map(s => s.key).sort((a, b) => (b === current()) - (a === current()));
     const got = await Promise.all(svcs.map(s => within(searchSvc(s, q), SEARCH_MS).catch(() => undefined)));
     songs.clear();
-    const items = [], skipped = [];
+    const items = [];
     got.forEach((r, i) => {
-      const group = svcName(svcs[i]);
-      if (r === null) return skipped.push(group);
+      const svc = svcs[i], group = svcName(svc);
       if (!r) return;   // (slow or failed: left out)
       const all = r.songs.slice(0, PER);
       all.forEach((s, j) => {
         const id = 'song:' + (++songN);
         songs.set(id, { rows: all, index: j });
-        items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', group, style: 'list', tile: { name: group, color: color(svcs[i]) } });
+        items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', group, style: 'list', tile: { name: group, color: color(svc) } });
       });
-      for (const it of r.lists.slice(0, PER)) items.push({ ...row(it, true), group, style: 'list' });
+      for (const it of r.lists.slice(0, PER + 3)) items.push({ ...row(it, true), group, style: 'list' });
+      // (not asked now: one row that switches to it and plays what it finds)
+      if (r.offer) items.push({ ...row(item({ svc, kind: 'view', id: 'search:' + q, name: `${t('Search')} ${group}: ${q}`, sub: t('Switches to it and plays the first results') }), true), group, style: 'list' });
     });
-    if (skipped.length) items.push({ id: 'open', title: t('Not searched while another service plays'), sub: skipped.join(', '), noIcon: true, style: 'list', group: t('Not searched') });
-    if (!items.some(x => x.id !== 'open')) items.unshift({ id: 'open', title: t('Nothing found'), sub: q, noIcon: true, style: 'list' });
+    if (!items.length) items.push({ id: 'open', title: t('Nothing found'), sub: q, noIcon: true, style: 'list' });
     return { style: 'list', items };
   }
   // "play <words>" by voice: the first result (the playing service's first song, else the first list)
   async function playSearch(q) {
-    const first = (await search(q)).items.find(x => x.id !== 'open');
+    const first = (await search(q)).items.find(x => x.id !== 'open' && !x.id.includes(':view:search:'));
     if (!first) return { error: 'nothing_to_play', message: `${t('Nothing found for')} ${q}` };
     return play(first.id);
   }

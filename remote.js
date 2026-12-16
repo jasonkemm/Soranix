@@ -154,7 +154,11 @@
   const current = () => (YT.on ? YT.svc : 'spotify');
   // a service's songs, as the library's rows
   const station = it => ({ kind: 'track', videoId: it.id, url: '', type: '', title: it.name || it.id, artists: [], album: 'Live radio', dur: 0, img: it.img || '', imgLarge: it.img || '', live: true });
+  // the car's "Search <service> for ...": the songs found, played from the first
+  const searchOf = it => (it.kind === 'view' && /^search:/.test(it.id) ? it.id.slice(7) : null);
   async function webRows(svc, it) {
+    const q = searchOf(it);
+    if (q != null) return ((await webCall(svc, 'findPage', q, '')).items || []).filter(x => x.kind === 'track').map(ytItem).filter(Boolean);
     const list = it.kind === 'station' ? [station(it)]
       : await webCall(svc, it.kind === 'liked' ? 'liked' : it.kind === 'album' ? 'album' : 'playlist', ...(it.kind === 'liked' ? [] : [it.id]));
     // (an album's own songs often come without its name, artist and cover: as the library fills them in)
@@ -162,6 +166,8 @@
     return (list || []).map(x => ytRow(full(x))).filter(Boolean);
   }
   async function spotifyRows(it) {
+    const q = searchOf(it);
+    if (q != null) return (((await api(`/search?q=${encodeURIComponent(typeof SEARCHCMD === 'object' ? SEARCHCMD.forSpotify(q) : q)}&type=track&limit=10`)).tracks?.items) || []).map(x => mapTrack(x)).filter(Boolean);
     if (it.kind === 'liked') return ((await api('/me/tracks?limit=50')).items || []).map(x => mapTrack(x.track)).filter(Boolean);
     // (two of Spotify's own lists: your top songs, and Discover's mix as it is now)
     if (it.kind === 'view' && it.id === 'top') return ((await api('/me/top/tracks?limit=50&time_range=medium_term')).items || []).map(t => mapTrack(t)).filter(Boolean);
