@@ -19,21 +19,79 @@
     tile: { name: svcName(it.svc), color: color(it.svc) } });
   const likedOf = svc => ({ key: `${svc}:liked:liked`, svc, kind: 'liked', id: 'liked', name: info(svc)?.liked || '' });
 
+  // ---- each service's library in the car (Services › a service): its lists, loaded as the library does
+  const seen = new Map();   // key -> item shown in the car lately (a tap plays it with its name and cover)
+  const item = it => { const x = { ...it, key: `${it.svc}:${it.kind}:${it.id}` }; seen.set(x.key, x); if (seen.size > 2000) seen.delete(seen.keys().next().value); return x; };
+  const folder = (id, title, sub = '') => ({ id, title: t(title), sub, browsable: true, noIcon: true });
+  const MAX = 100;   // (Android Auto shows long lists poorly: the first 100)
+  const FOLDERS = {
+    spotify: [['playlists', 'Playlists'], ['albums', 'Saved albums']],
+    pd: [['playlists', 'Stations'], ['genres', 'Your genres']],
+    ti: [['stations', 'Favorite stations'], ['browse', 'Browse TuneIn']],
+    rb: [['stations', 'Favorite stations']],
+    ytm: [['playlists', 'Playlists']], sc: [['playlists', 'Playlists']], nd: [['playlists', 'Playlists']], px: [['playlists', 'Playlists']],
+  };
+  let pdHome = null;   // (Pandora's Discover, for its genres: asked once per page)
+  const spImg = x => x?.images?.[0]?.url || '';
+  async function playlistsOf(svc) {
+    if (svc === 'spotify') return ((await api('/me/playlists?limit=50')).items || []).filter(Boolean)
+      .map(p => item({ svc, kind: 'playlist', id: p.id, name: p.name, sub: p.owner?.display_name || '', img: spImg(p) }));
+    // (YouTube Music's lists come through its hidden page, there only while it plays: its saved copy otherwise)
+    let list = svc === 'ytm' && current() !== 'ytm' ? (await DB.get('ytm:playlists'))?.v || [] : await webCall(svc, 'playlists');
+    if (svc === 'pd') {
+      list = (list || []).filter(p => !p.quickMix);
+      if (typeof pdSorted === 'function') list = pdSorted(list, pdSortNow(), LS.get('pdPlayedAt', {}));
+    }
+    return (list || []).map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: p.sub || '', img: p.imgLarge || p.img || '' }));
+  }
+  const station = (svc, s) => item({ svc, kind: 'station', id: String(s.videoId), name: s.title, img: s.imgLarge || s.img || '' });
+  async function library(path) {
+    const [svc, what, ...rest] = path.split(':'), arg = rest.join(':');
+    if (what === 'playlists') return { style: 'grid', items: (await playlistsOf(svc)).slice(0, MAX).map(row) };
+    if (what === 'albums') return { style: 'grid', items: ((await api('/me/albums?limit=50')).items || []).map(x => x.album).filter(Boolean).slice(0, MAX)
+      .map(a => row(item({ svc, kind: 'album', id: a.id, name: a.name, sub: (a.artists || []).map(x => x.name).join(', '), img: spImg(a) }))) };
+    if (what === 'stations') return { style: 'grid', items: ((await webCall(svc, 'liked')) || []).slice(0, MAX).map(s => row(station(svc, s))) };
+    if (what === 'genres') {
+      pdHome = pdHome || await webCall('pd', 'home');
+      return { style: 'list', items: pdHome.slice(1).map((s, i) => folder(`lib:pd:genre:${i}`, s.title)) };
+    }
+    if (what === 'genre') {
+      pdHome = pdHome || await webCall('pd', 'home');
+      return { style: 'grid', items: (pdHome[Number(arg) + 1]?.items || []).slice(0, MAX).map(g => row(item({ svc, kind: 'playlist', id: String(g.id), name: g.name, sub: t('Genre station'), img: g.img || '' }))) };
+    }
+    // TuneIn's directory: its folders, then a folder's stations, podcasts and further folders
+    if (what === 'browse') return { style: 'list', items: (typeof TI_BROWSE !== 'undefined' ? TI_BROWSE : []).map(([k, label]) => folder('lib:ti:dir:' + k.replace(/^tib:/, ''), label)) };
+    if (what === 'dir') {
+      const out = [];
+      for (const x of ((await webCall('ti', 'browse', arg)) || []).slice(0, MAX)) {
+        if (x.kind === 'track') out.push(row(station('ti', x)));
+        else if (x.type === 'album') out.push(row(item({ svc: 'ti', kind: 'album', id: String(x.id), name: x.name, sub: t('Podcast'), img: x.img || '' })));
+        else if (x.type === 'playlist') out.push(folder('lib:ti:dir:' + x.id, x.name));
+      }
+      return { style: 'grid', items: out };
+    }
+    return { items: [] };
+  }
+
   async function list(id) {
     if (id === 'root') return { items: [['tab:recent', 'Recent'], ['tab:favs', 'Favorites'], ['tab:svcs', 'Services']].map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
     if (id === 'tab:recent') return { style: 'list', items: (await cmd('recent')).items.map(row) };
     if (id === 'tab:favs') return { style: 'grid', items: (await cmd('favorites')).items.map(row) };
     if (id === 'tab:svcs') return { style: 'list', items: (await cmd('services')).services.map(s => ({ id: 'svc:' + s.key, title: s.name, sub: s.current ? t('Playing now') : '', browsable: true, noIcon: true })) };
     if (id.startsWith('svc:')) {
+      // a service: its liked list, its library's folders, then your favorites from it
       const svc = id.slice(4), liked = likedOf(svc);
       const favs = (await cmd('favorites')).items.filter(x => x.svc === svc && x.key !== liked.key);
-      return { style: 'list', items: [liked, ...favs].map(row) };
+      return { style: 'list', items: [row(liked), ...(FOLDERS[svc] || []).map(([k, label]) => folder(`lib:${svc}:${k}`, label)),
+        ...favs.map(f => ({ ...row(f), group: t('Your favorites') }))] };
     }
+    if (id.startsWith('lib:')) return library(id.slice(4));
     return { items: [] };
   }
 
   // what the car showed, by its key: among Favorites and Recent, or a service's liked list
   async function itemOf(key) {
+    if (seen.has(key)) return seen.get(key);
     const all = [...(await cmd('favorites')).items, ...(await cmd('recent')).items];
     const found = all.find(x => x.key === key);
     if (found) return found;
