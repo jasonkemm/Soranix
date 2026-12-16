@@ -17,18 +17,24 @@ function carPage({ favorites = [], recent = [], services = [], answers = {}, svc
     if (name === 'services') return { services };
     return answers[name] || {};
   };
-  const p = page({ globals: {
-    remoteCommand, SxServices: { SERVICES, serviceInfo },
-    I18n: { t: s => (s === 'Recent' ? 'Senaste' : s) },
-    WEB: { ti: { logoColor: '#14D8CC' } },
+  const pageConsts = {
     YT: { on: svc !== 'spotify', svc },
     S: { now: [], plCur: 0, dur: 0, track: null, player: { seek: ms => did.push(['seek', ms]) }, ...S },
     T: { shuffle: () => did.push(['shuffle']) },
+  };
+  const p = page({ globals: {
+    __consts: pageConsts,
+    remoteCommand, SxServices: { SERVICES, serviceInfo },
+    I18n: { t: s => (s === 'Recent' ? 'Senaste' : s) },
+    WEB: { ti: { logoColor: '#14D8CC' } },
     pdRate: async (tracks, up) => did.push(['rate', tracks[0].id, up]),
     playIndex: i => did.push(['playIndex', i]),
     curPos: () => 60000,
     sxAwake: ms => did.push(['awake', ms]),
-  } }).load('android-auto.js');
+  } });
+  // (as app.js and ytm.js declare them: consts, never on window)
+  require('vm').runInContext('const YT = __consts.YT, S = __consts.S, T = __consts.T;', p.window);
+  p.load('android-auto.js');
   p.fireWhere('load', 'carAsk');
   const ask = async (what, arg, req = 1) => { await new Promise(r => setTimeout(r)); await p.emit('carAsk', { req, what, arg }); await new Promise(r => setTimeout(r)); return p.called('carAnswer').pop(); };
   return { p, w: p.window, asked, did, ask };
@@ -122,7 +128,7 @@ test('Up Next: the next songs of the list, a tap plays from there', async () => 
 test('a question it doesn\'t know, and one that fails, are answered anyway', async () => {
   const c = carPage();
   same((await c.ask('fly', '')).data, { error: 'unknown' });
-  c.w.YT = null;   // (the page half-gone)
+  require('vm').runInContext('YT.on = true; YT.svc = undefined;', c.w);   // (the page half-gone)
   const bad = await c.ask('play', 'item:x:y:z', 2);
   assert.equal(bad.req, 2);
 });
@@ -160,7 +166,7 @@ test('Spotify in the car: its playlists and saved albums, with covers', async ()
   const store = {};
   const c = libPage({ svc: 'spotify' });
   c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
-  same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'Spotify · playlist', img: 'https://p1.jpg', covers: [], tile: { name: 'Spotify', color: '#1DB954' } }]);
+  same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'me', img: 'https://p1.jpg', covers: [], tile: { name: 'Spotify', color: '#1DB954' } }], 'a library row: its own detail (the owner)');
   same((await c.ask('list', 'lib:spotify:albums', 2)).data.items.map(x => [x.id, x.title, x.img]), [['item:spotify:album:a1', 'Takk', 'https://a1.jpg']]);
 });
 
@@ -243,4 +249,62 @@ test('Spotify playing: its saved albums are kept for later', async () => {
   c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
   await c.ask('list', 'lib:spotify:albums');
   same(store.carSpotifyAlbums, [{ id: 'a1', name: 'Takk', sub: 'Sigur Rós', img: 'https://a1.jpg' }]);
+});
+
+// ---------------------------------------------------------------- Spotify's extra lists in the car
+
+function spotifyPage(svc = 'spotify') {
+  const store = {}, asked = [];
+  const c = libPage({ svc });
+  c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+  c.w.api = async url => {
+    asked.push(url);
+    if (url.startsWith('/me/player/recently-played')) return { items: [
+      { context: { type: 'playlist', uri: 'spotify:playlist:p1' }, track: { album: { id: 'x' } } },
+      { context: { type: 'album', uri: 'spotify:album:a1' }, track: { album: { id: 'a1', name: 'Takk', artists: [{ name: 'Sigur Rós' }], images: [{ url: 'https://a1.jpg' }] } } },
+      { context: null, track: { album: { id: 'a2', name: 'Golden Hour', artists: [{ name: 'Kacey Musgraves' }] } } },
+      { context: { type: 'album', uri: 'spotify:album:a1' }, track: { album: { id: 'a1', name: 'Takk' } } },
+      { context: { type: 'playlist', uri: 'spotify:playlist:gone' }, track: {} },
+    ] };
+    if (url.startsWith('/me/following')) return { artists: { items: [{ id: 'r1' }, { id: 'r2' }] } };
+    if (url.startsWith('/artists/r1/albums')) return { items: [{ id: 'n1', name: 'Old one', release_date: '2019-01-01', artists: [{ name: 'A' }] }, { id: 'n2', name: 'Newest', release_date: '2026-11-30', artists: [{ name: 'A' }] }] };
+    if (url.startsWith('/artists/r2/albums')) return { items: [{ id: 'n2', name: 'Newest', release_date: '2026-11-30' }, { id: 'n3', name: 'Middle', release_date: '2023-05-05' }] };
+    return { items: [] };
+  };
+  require('vm').runInContext("S.playlists = [{ id: 'p1', name: 'Road trip', owner: 'me', img: 'https://p1.jpg' }];", c.w);
+  return { c, store, asked };
+}
+
+test('Spotify in the car: your top songs and Discover\'s mix, then Jump back in, playlists, albums, new releases', async () => {
+  const { c } = spotifyPage();
+  same((await c.ask('list', 'svc:spotify')).data.items.map(x => [x.id, x.title, x.browsable || false]), [
+    ['item:spotify:liked:liked', 'Liked Songs', false], ['item:spotify:view:top', 'Your Top Songs', false], ['item:spotify:view:discover', 'Discover mix', false],
+    ['lib:spotify:recent', 'Jump back in', true], ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
+});
+
+test('Jump back in: the albums and playlists your recent songs came from, newest first, each once', async () => {
+  const { c, store } = spotifyPage();
+  same((await c.ask('list', 'lib:spotify:recent')).data.items.map(x => [x.id, x.title]), [['item:spotify:playlist:p1', 'Road trip'], ['item:spotify:album:a1', 'Takk'], ['item:spotify:album:a2', 'Golden Hour']]);
+  assert.equal(store.carSpotifyRecent.list.length, 3, 'kept for when another service plays');
+  const other = spotifyPage('pd');
+  same((await other.c.ask('list', 'lib:spotify:recent')).data.items.map(x => x.id), ['open'], 'nothing kept yet: says so');
+  assert.equal(other.asked.length, 0, 'Spotify not asked while another service plays');
+  other.store.carSpotifyRecent = store.carSpotifyRecent;
+  same((await other.c.ask('list', 'lib:spotify:recent', 2)).data.items.length, 3);
+});
+
+test('New releases: the newest of the artists you follow, newest first, each once; kept a day', async () => {
+  const { c, store, asked } = spotifyPage();
+  same((await c.ask('list', 'lib:spotify:new')).data.items.map(x => [x.title, x.sub]), [['Newest', 'A · 2026-11-30'], ['Middle', '2023-05-05'], ['Old one', 'A · 2019-01-01']]);
+  const n = asked.length;
+  await c.ask('list', 'lib:spotify:new', 2);
+  assert.equal(asked.length, n, 'within a day: the kept list');
+  assert.ok(store.carSpotifyNew.at > 0);
+});
+
+test('New releases: no artists followed: your top artists\' instead', async () => {
+  const { c, asked } = spotifyPage();
+  const own = c.w.api;
+  c.w.api = async url => (url.startsWith('/me/following') ? { artists: { items: [] } } : url.startsWith('/me/top/artists') ? { items: [{ id: 'r2' }] } : own(url));
+  same((await c.ask('list', 'lib:spotify:new')).data.items.map(x => x.title), ['Newest', 'Middle']);
 });

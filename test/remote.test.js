@@ -387,3 +387,17 @@ test('in the page: storage that can\'t be read or written is no news', async () 
   same(await w.remoteCommand('favorite', { svc: 'rb', kind: 'station', id: 's1' }), {});
   await w.remoteResume();
 });
+
+test('in the page: Spotify\'s top songs and Discover\'s mix play as lists', async () => {
+  const asked = [];
+  const { w, did } = inPage({
+    YT: { on: false }, S: { now: [], plCur: 0, deviceId: 'dev' },
+    api: async url => { asked.push(url); return { items: [{ id: 't1' }, { id: 't2' }] }; },
+    mapTrack: t => ({ id: t.id }),
+    DB: { get: async k => (k === 'discoverMix' ? { rows: [{ id: 'd1' }] } : null) },
+  });
+  await w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'view', id: 'top' } });
+  await w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'view', id: 'discover' } });
+  same(asked, ['/me/top/tracks?limit=50&time_range=medium_term']);
+  same(did.map(x => x[1]), [['t1', 't2'], ['d1']]);
+});
