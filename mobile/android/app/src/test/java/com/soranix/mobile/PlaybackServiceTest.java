@@ -210,4 +210,21 @@ public class PlaybackServiceTest {
         assertTrue((actions & PlaybackStateCompat.ACTION_PLAY_PAUSE) != 0);
         assertTrue((actions & PlaybackStateCompat.ACTION_SKIP_TO_NEXT) != 0);
     }
+
+    // (Android 12+ refuses an app in the background a foreground service; that refusal used to kill
+    //  the app when music started with Soranix in the background)
+    @Test public void aRefusedStartInTheBackgroundDoesntKillTheApp() {
+        android.content.ContextWrapper refusing = new android.content.ContextWrapper(app) {
+            @Override public android.content.ComponentName startForegroundService(Intent service) { throw new IllegalStateException("startForegroundService() not allowed"); }
+            @Override public android.content.ComponentName startService(Intent service) { throw new IllegalStateException("not allowed"); }
+        };
+        PlaybackService.update(refusing, "Feeling Good", "Nina Simone", "", "", true, 0, 177000);   // (no exception)
+        assertTrue("the song still on the lock screen", PlaybackService.state().getState() == PlaybackStateCompat.STATE_PLAYING);
+    }
+
+    @Test public void aRunningServiceGoesToTheForegroundWhenMusicStarts() {
+        PlaybackService s = Robolectric.buildService(PlaybackService.class).create().get();
+        PlaybackService.update(app, "Feeling Good", "Nina Simone", "", "", true, 0, 177000);
+        assertNotNull("in the foreground: its notification", shadowOf(s).getLastForegroundNotification());
+    }
 }
