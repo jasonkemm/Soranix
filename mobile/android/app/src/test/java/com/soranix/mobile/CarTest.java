@@ -70,6 +70,9 @@ public class CarTest {
         assertEquals("Your services", b.getDescription().getExtras().getString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
         assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
                 CarItems.of(j("{items:[{id:'a',title:'A'}]}"), PKG).get(0).getDescription().getExtras().getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM));
+        // (one item's own style: a text row among covers, e.g. A–Z, which has no picture)
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                CarItems.of(j("{style:'grid', items:[{id:'lib:az:x',title:'A–Z',browsable:true,noIcon:true,style:'list'}]}"), PKG).get(0).getDescription().getExtras().getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM));
         assertTrue(CarItems.of(null, PKG).isEmpty());
         assertTrue(CarItems.of(j("{}"), PKG).isEmpty());
     }

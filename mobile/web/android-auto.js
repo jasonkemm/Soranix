@@ -22,7 +22,8 @@
   // ---- each service's library in the car (Services › a service): its lists, loaded as the library does
   const seen = new Map();   // key -> item shown in the car lately (a tap plays it with its name and cover)
   const item = it => { const x = { ...it, key: `${it.svc}:${it.kind}:${it.id}` }; seen.set(x.key, x); if (seen.size > 2000) seen.delete(seen.keys().next().value); return x; };
-  const folder = (id, title, sub = '') => ({ id, title: t(title), sub, browsable: true, noIcon: true });
+  // (a folder: a text row, also among covers: with no picture, Android Auto would draw a warning triangle)
+  const folder = (id, title, sub = '') => ({ id, title: t(title), sub, browsable: true, noIcon: true, style: 'list' });
   const MAX = 100;   // (Android Auto shows long lists poorly: the first 100)
   const FOLDERS = {
     spotify: [['playlists', 'Playlists'], ['albums', 'Saved albums']],
