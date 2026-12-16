@@ -163,6 +163,9 @@
   }
   async function spotifyRows(it) {
     if (it.kind === 'liked') return ((await api('/me/tracks?limit=50')).items || []).map(x => mapTrack(x.track)).filter(Boolean);
+    // (two of Spotify's own lists: your top songs, and Discover's mix as it is now)
+    if (it.kind === 'view' && it.id === 'top') return ((await api('/me/top/tracks?limit=50&time_range=medium_term')).items || []).map(t => mapTrack(t)).filter(Boolean);
+    if (it.kind === 'view' && it.id === 'discover') return ((await DB.get('discoverMix'))?.rows || []).slice();
     if (it.kind === 'album') return tracksOf({ type: 'album', id: it.id, name: it.name, uri: 'spotify:album:' + it.id });
     return tracksOf({ type: 'playlist', id: it.id, ...(plById(it.id) || {}) });
   }
