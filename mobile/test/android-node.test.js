@@ -145,11 +145,19 @@ test('fetch: asks Android, and answers like the browser\'s fetch', async () => {
   assert.equal(req.data, 'hi');
 });
 
-test('fetch: the page asks Deezer through Android (it allows no other site); the rest as before', async () => {
-  const { p } = await probe({ http: () => ({ status: 200, data: '{"data":[{"name":"Gary Allan"}]}' }) });
+test('fetch: the page asks Deezer and Spotify\'s Web API through Android (a dead web view connection can\'t hold them); the rest as before', async () => {
+  const { p } = await probe({ http: req => (req.url.includes('spotify') ? { status: 429, data: '{"error":{"message":"slow down"}}', headers: { 'Retry-After': '7' } } : { status: 200, data: '{"data":[{"name":"Gary Allan"}]}' }) });
   const r = await p.window.fetch('https://api.deezer.com/search/artist?limit=10&q=Gary%20Allan');
   assert.equal((await r.json()).data[0].name, 'Gary Allan');
   assert.equal(p.requests.at(-1).url, 'https://api.deezer.com/search/artist?limit=10&q=Gary%20Allan');
+  const s = await p.window.fetch('https://api.spotify.com/v1/me/tracks?limit=50', { headers: { Authorization: 'Bearer tok' } });
+  assert.equal(s.status, 429);
+  assert.equal(s.headers.get('Retry-After'), '7', 'the wait Spotify asked for');
+  assert.match(await s.clone().text(), /slow down/, 'readable twice, as the page does');
+  assert.equal(p.requests.at(-1).headers.Authorization, 'Bearer tok');
+  const put = await p.window.fetch('https://api.spotify.com/v1/me/player/play', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"uris":[]}' });
+  assert.equal(p.requests.at(-1).method, 'PUT');
+  assert.equal(p.requests.at(-1).data, '{"uris":[]}');
   const n = p.requests.length;
   await p.window.fetch('radio-main.js');
   assert.equal(p.requests.length, n, 'the page\'s own files: not asked of Android');
