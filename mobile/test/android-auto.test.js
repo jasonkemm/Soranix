@@ -89,10 +89,10 @@ test('a tap on another service\'s: "Switching to …"; one that can\'t play: why
 });
 
 test('our buttons for what plays: Pandora\'s thumbs, a station\'s favourite, a podcast\'s skips', () => {
-  same(carPage({ svc: 'pd' }).w.sxCarButtons().map(b => b.id), ['thumbsUp', 'thumbsDown', 'favorite']);
+  same(carPage({ svc: 'pd' }).w.sxCarButtons().map(b => b.id), ['thumbsUp', 'thumbsDown', 'favorite', 'radio']);
   same(carPage({ svc: 'ti' }).w.sxCarButtons().map(b => b.id), ['favorite'], 'a live station: no skips');
   same(carPage({ svc: 'ti', S: { dur: 3600000 } }).w.sxCarButtons().map(b => b.id), ['favorite', 'back15', 'forward30'], 'an episode: its skips');
-  same(carPage({ svc: 'spotify' }).w.sxCarButtons()[1], { id: 'shuffle', label: 'Shuffle', icon: 'shuffle' });
+  same(carPage({ svc: 'spotify' }).w.sxCarButtons().slice(0, 3), [{ id: 'favorite', label: 'Add to Favorites', icon: 'favorite' }, { id: 'radio', label: 'Start radio', icon: 'radio' }, { id: 'shuffle', label: 'Shuffle', icon: 'shuffle' }]);
 });
 
 test('the buttons do their work', async () => {
@@ -460,4 +460,12 @@ test('a service: its quick plays (liked, top songs, discover) aren\'t repeated u
   const most = [{ ...fav('spotify', 'view', 'top', 'Your Top Songs'), plays: 5 }, { ...fav('spotify', 'playlist', 'p1', 'Road trip'), plays: 4 }];
   const c = carPage({ svc: 'spotify', services: [{ key: 'spotify', name: 'Spotify', current: true }], answers: { mostPlayed: { items: most } } });
   same((await c.ask('list', 'svc:spotify')).data.items.filter(x => x.group === 'Most played').map(x => x.id), ['item:spotify:playlist:p1']);
+});
+
+test('the radio button: starts a radio from what plays; why when it can\'t (in your language)', async () => {
+  const c = carPage({ svc: 'spotify' });
+  c.w.sxStartRadio = async () => ({ ok: true, name: 'Fast Car' });
+  same((await c.ask('button', 'radio')).data, {});
+  c.w.sxStartRadio = async () => ({ error: 'no_radio', message: 'This service has no song radio' });
+  same((await c.ask('button', 'radio', 2)).data, { error: 'no_radio', message: 'This service has no song radio' });
 });
