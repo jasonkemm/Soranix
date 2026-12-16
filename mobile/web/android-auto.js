@@ -34,7 +34,10 @@
   };
   let pdHome = null;   // (Pandora's Discover, for its genres: asked once per page)
   const spImg = x => x?.images?.[0]?.url || '';
+  // (Soranix asks Spotify nothing while another service plays: the library's saved copies then)
   async function playlistsOf(svc) {
+    if (svc === 'spotify' && current() !== 'spotify') return (LS.get('playlistsCache', []) || []).filter(Boolean)
+      .map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: p.owner || '', img: p.imgLarge || p.img || '' }));
     if (svc === 'spotify') return ((await api('/me/playlists?limit=50')).items || []).filter(Boolean)
       .map(p => item({ svc, kind: 'playlist', id: p.id, name: p.name, sub: p.owner?.display_name || '', img: spImg(p) }));
     // (YouTube Music's lists come through its hidden page, there only while it plays: its saved copy otherwise)
@@ -75,8 +78,17 @@
   async function libraryList(path) {
     const [svc, what, ...rest] = path.split(':'), arg = rest.join(':');
     if (what === 'playlists') return { style: 'grid', items: (await playlistsOf(svc)).slice(0, MAX).map(row) };
-    if (what === 'albums') return { style: 'grid', items: ((await api('/me/albums?limit=50')).items || []).map(x => x.album).filter(Boolean).slice(0, MAX)
-      .map(a => row(item({ svc, kind: 'album', id: a.id, name: a.name, sub: (a.artists || []).map(x => x.name).join(', '), img: spImg(a) }))) };
+    if (what === 'albums') {
+      // (asked of Spotify while it plays, and kept for when another service does)
+      let albums;
+      if (current() === 'spotify') {
+        albums = ((await api('/me/albums?limit=50')).items || []).map(x => x.album).filter(Boolean)
+          .map(a => ({ id: a.id, name: a.name, sub: (a.artists || []).map(x => x.name).join(', '), img: spImg(a) }));
+        LS.set('carSpotifyAlbums', albums);
+      } else albums = LS.get('carSpotifyAlbums', null);
+      if (!albums) return { items: [{ id: 'open', title: t('Play something from Spotify once'), sub: t('Then your saved albums show here'), noIcon: true, style: 'list' }] };
+      return { style: 'grid', items: albums.slice(0, MAX).map(a => row(item({ svc, kind: 'album', ...a }))) };
+    }
     if (what === 'stations') return { style: 'grid', items: ((await webCall(svc, 'liked')) || []).slice(0, MAX).map(s => row(station(svc, s))) };
     if (what === 'genres') {
       pdHome = pdHome || await webCall('pd', 'home');
