@@ -170,10 +170,36 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         session.setMetadata(metadata());
         session.setPlaybackState(state());
         PlaybackService me = instance;
-        if (me != null) { me.refresh(); return; }   // (running: only its notification changes)
+        // (running, e.g. Android Auto connected to it: its notification, and the foreground once it plays)
+        if (me != null) { me.refresh(); if (playing) me.foreground(); return; }
         if (!playing) return;                        // (nothing running and nothing playing: nothing to show)
-        Intent i = new Intent(ctx, PlaybackService.class);
-        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i); else ctx.startService(i);
+        start(ctx, new Intent(ctx, PlaybackService.class));
+    }
+
+    /** Started for the music. Android 12+ refuses an app in the background a foreground service
+     *  (ForegroundServiceStartNotAllowedException): that refusal used to kill the app when music
+     *  started with Soranix in the background (the car, the lock screen after a long pause). Now
+     *  the music goes on; only the notification waits. */
+    static void start(Context ctx, Intent i) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i); else ctx.startService(i);
+        } catch (Exception e) {   // (ForegroundServiceStartNotAllowedException, IllegalStateException)
+            android.util.Log.w("Soranix", "playback service not started in the background: " + e);
+        }
+    }
+
+    private boolean inFront = false;
+    /** Into the foreground with its notification, if Android allows it now (it may refuse in the background). */
+    void foreground() {
+        if (inFront) return;
+        try {
+            Notification n = build();
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(NOTE_ID, n);
+            inFront = true;
+        } catch (Exception e) {
+            android.util.Log.w("Soranix", "playback service not in the foreground: " + e);
+        }
     }
 
     /** From the page: nothing to play any more (signed out, list cleared). */
@@ -262,9 +288,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         if (intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction()))
             androidx.media.session.MediaButtonReceiver.handleIntent(session, intent);
         // (every start, playing or not, has to show its notification right away)
-        Notification n = build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(NOTE_ID, n);
+        foreground();
         refresh();
         return START_NOT_STICKY;
     }
@@ -280,6 +304,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         later.removeCallbacks(letGo);
         if (Build.VERSION.SDK_INT >= 24) stopForeground(title.isEmpty() ? STOP_FOREGROUND_REMOVE : STOP_FOREGROUND_DETACH);
         else stopForeground(title.isEmpty());
+        inFront = false;
         if (!title.isEmpty()) {   // (the paused song stays in the notifications, swipeable)
             Notification n = build();
             n.flags &= ~(Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR);
