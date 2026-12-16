@@ -10,8 +10,9 @@
 (function (root) {
   const { SERVICES, serviceInfo } = typeof module === 'object' && module.exports ? require('./services') : root.SxServices;
   const KINDS = ['liked', 'playlist', 'album', 'artist', 'station', 'podcast', 'view'];
-  const RECENT = 'sxRecent', FAVS = 'sxFavorites', FILLED = 'sxFavFilled', PENDING = 'sxRemotePending';
+  const RECENT = 'sxRecent', PLAYS = 'sxPlays', FAVS = 'sxFavorites', FILLED = 'sxFavFilled', PENDING = 'sxRemotePending';
   const KEEP_RECENT = 30, SHOW_RECENT = 12, RESUME_WITHIN = 60000;
+  const KEEP_PLAYS = 200, SHOW_MOST = 12, MOST_FROM = 2;   // (played at least twice to be a habit)
 
   const keyOf = it => `${it.svc}:${it.kind}:${it.id}`;
   const valid = it => !!(it && serviceInfo(it.svc) && KINDS.includes(it.kind) && typeof it.id === 'string' && it.id);
@@ -29,8 +30,27 @@
       const covers = rows ? coversOf(rows) : [];
       const it = { ...clean({ ...item, ...(covers.length ? { covers } : {}) }), at: d.now(), index: index == null ? null : index };
       d.ls.set(RECENT, [it, ...d.ls.get(RECENT, []).filter(x => x.key !== it.key)].slice(0, KEEP_RECENT));
+      countPlay(it);
       // (the same list among the Favorites: its covers as they are now)
       if (covers.length && favs().some(x => x.key === it.key)) d.ls.set(FAVS, favs().map(x => (x.key === it.key ? { ...x, covers } : x)));
+    }
+
+    // how often each thing was played (each start counts once): what you play a lot
+    function countPlay(it) {
+      const all = d.ls.get(PLAYS, {}), key = it.key, { at, index, ...item } = it;
+      all[key] = { item, n: (all[key]?.n || 0) + 1, at };
+      const keys = Object.keys(all);
+      if (keys.length > KEEP_PLAYS) {   // (the least played, then the oldest, go first)
+        keys.sort((a, b) => all[a].n - all[b].n || all[a].at - all[b].at);
+        for (const k of keys.slice(0, keys.length - KEEP_PLAYS)) delete all[k];
+      }
+      d.ls.set(PLAYS, all);
+    }
+    // the most played, most first (a tie: the more recent): of one service, or without the favorites
+    function mostPlayed({ svc = null, limit = SHOW_MOST, unfavorited = false } = {}) {
+      const fav = new Set(unfavorited ? favs().map(x => x.key) : []);
+      return Object.values(d.ls.get(PLAYS, {})).filter(e => e.n >= MOST_FROM && (!svc || e.item.svc === svc) && !fav.has(e.item.key))
+        .sort((a, b) => b.n - a.n || b.at - a.at).slice(0, limit).map(e => ({ ...e.item, plays: e.n }));
     }
 
     // a list played from the library: what it was (a search or a mix isn't something to go back to)
@@ -96,6 +116,7 @@
       services: () => ({ services: d.services().filter(serviceInfo).map(key => ({ key, name: SERVICES[key].name, kind: SERVICES[key].kind, current: key === d.current() })) }),
       recent: () => ({ items: d.ls.get(RECENT, []).slice(0, SHOW_RECENT) }),
       favorites: async () => { await firstFill(); return { items: favs() }; },
+      mostPlayed: opts => ({ items: mostPlayed(opts || {}) }),
       favorite: item => {
         if (!valid(item)) return { error: 'bad_item' };
         const it = clean(item);

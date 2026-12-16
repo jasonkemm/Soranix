@@ -183,8 +183,8 @@
   // { songs, lists, offer }: what it found; offer: it can't be asked now (the car offers to switch)
   async function searchSvc(svc, q) {
     const own = svc === current(), live = info(svc)?.kind === 'live';
-    const out = { songs: [], lists: await mineOf(svc, q).catch(() => []), offer: false };
-    const add = (kind, x, sub) => out.lists.push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
+    const out = { mine: await mineOf(svc, q).catch(() => []), songs: [], albums: [], lists: [], offer: false };
+    const add = (kind, x, sub) => (kind === 'album' ? out.albums : out.lists).push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
     if (svc === 'spotify') {
       if (!own) return { ...out, offer: true };
       const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
@@ -206,30 +206,43 @@
     }
     return out;
   }
+  const PER_SVC = 3;   // (a service can't fill a group alone: Radio finds dozens)
   async function search(q) {
     q = String(q || '').trim();
     if (!q) return { items: [] };
     const svcs = (await cmd('services')).services.map(s => s.key).sort((a, b) => (b === current()) - (a === current()));
     const got = await Promise.all(svcs.map(s => within(searchSvc(s, q), SEARCH_MS).catch(() => undefined)));
     songs.clear();
+    // your library first: your own matching playlists and stations, and your favorites, of any service
+    const w = words(q), have = new Set();
+    const mine = [];
+    const own = it => { if (!have.has(it.key)) { have.add(it.key); mine.push(it); } };
+    got.forEach(r => (r?.mine || []).forEach(own));
+    for (const f of (await cmd('favorites')).items) { const n = words(f.name).join(' '); if (w.length && w.every(x => n.includes(x))) own(item(f)); }
     const items = [];
+    const put = (group, list, text) => list.forEach(it => items.push({ ...row(it, true), sub: text(it), group, style: 'list' }));
+    put(t('In your library'), mine.slice(0, 8), it => `${svcName(it.svc)} · ${t(KIND[it.kind] || it.kind)}`);
+    // songs: the playing service's, played from the tapped one
     got.forEach((r, i) => {
-      const svc = svcs[i], group = svcName(svc);
-      if (!r) return;   // (slow or failed: left out)
-      const all = r.songs.slice(0, PER);
+      if (!r?.songs.length) return;
+      const all = r.songs.slice(0, PER + 2), svc = svcs[i];
       all.forEach((s, j) => {
         const id = 'song:' + (++songN);
         songs.set(id, { rows: all, index: j });
-        items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', group, style: 'list', tile: { name: group, color: color(svc) } });
+        items.push({ id, title: s.name || '', sub: `${artistsOf(s)} · ${svcName(svc)}`, img: s.imgLarge || s.img || '', group: t('Songs'), style: 'list', tile: { name: svcName(svc), color: color(svc) } });
       });
-      for (const it of r.lists.slice(0, PER + 3)) items.push({ ...row(it, true), group, style: 'list' });
-      // (not asked now: one row that switches to it and plays what it finds)
-      if (r.offer) items.push({ ...row(item({ svc, kind: 'view', id: 'search:' + q, name: `${t('Search')} ${group}: ${q}`, sub: t('Switches to it and plays the first results') }), true), group, style: 'list' });
+    });
+    const some = (key, n) => got.flatMap(r => (r?.[key] || []).filter(x => !have.has(x.key)).slice(0, PER_SVC)).slice(0, n);
+    put(t('Albums'), some('albums', 6), it => [it.sub, svcName(it.svc)].filter((x, i, a) => x && a.indexOf(x) === i).join(' · '));
+    put(t('Playlists and stations'), some('lists', 9), it => [svcName(it.svc), it.sub && it.sub !== svcName(it.svc) ? it.sub : t(KIND[it.kind] || it.kind)].join(' · '));
+    // (not asked now: one row each that switches to it and plays what it finds)
+    got.forEach((r, i) => {
+      if (r?.offer) put(t('Search other services'), [item({ svc: svcs[i], kind: 'view', id: 'search:' + q, name: `${t('Search')} ${svcName(svcs[i])}: ${q}` })], () => t('Switches to it and plays the first results'));
     });
     if (!items.length) items.push({ id: 'open', title: t('Nothing found'), sub: q, noIcon: true, style: 'list' });
     return { style: 'list', items };
   }
-  // "play <words>" by voice: the first result (the playing service's first song, else the first list)
+  // "play <words>" by voice: the first result (what you already have first, else the playing service's first song, else the first list)
   async function playSearch(q) {
     const first = (await search(q)).items.find(x => x.id !== 'open' && !x.id.includes(':view:search:'));
     if (!first) return { error: 'nothing_to_play', message: `${t('Nothing found for')} ${q}` };
@@ -239,14 +252,23 @@
   async function list(id) {
     if (id === 'root') return { items: [['tab:recent', 'Recent'], ['tab:favs', 'Favorites'], ['tab:svcs', 'Services']].map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
     if (id === 'tab:recent') return { style: 'list', items: (await cmd('recent')).items.map(row) };
-    if (id === 'tab:favs') return { style: 'grid', items: (await cmd('favorites')).items.map(row) };
+    if (id === 'tab:favs') {
+      // your favorites, then what you play a lot that isn't one yet (a tap plays; the now-playing button adds it)
+      const favs = (await cmd('favorites')).items, most = ((await cmd('mostPlayed', { unfavorited: true })).items || []);
+      if (!most.length) return { style: 'grid', items: favs.map(row) };
+      return { style: 'grid', items: [...favs.map(f => ({ ...row(f), group: t('Your favorites') })), ...most.map(m => ({ ...row(m), sub: `${row(m).sub} · ${m.plays}×`, group: t('Most played') }))] };
+    }
     if (id === 'tab:svcs') return { style: 'list', items: (await cmd('services')).services.map(s => ({ id: 'svc:' + s.key, title: s.name, sub: s.current ? t('Playing now') : '', browsable: true, noIcon: true })) };
     if (id.startsWith('svc:')) {
       // a service: its liked list, its library's folders, then your favorites from it
       const svc = id.slice(4), liked = likedOf(svc);
       const favs = (await cmd('favorites')).items.filter(x => x.svc === svc && x.key !== liked.key);
+      const quick = new Set([liked.key, ...(EXTRAS[svc] || []).map(([id]) => `${svc}:view:${id}`)]);   // (already the first rows)
+      const most = ((await cmd('mostPlayed', { svc, limit: 6 + quick.size, unfavorited: true })).items || []).filter(x => !quick.has(x.key)).slice(0, 6);
+      const dir = most.length ? { group: t('Library') } : {};   // (grouped once there's a group before them)
       return { style: 'list', items: [row(liked), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
-        ...(FOLDERS[svc] || []).map(([k, label]) => folder(`lib:${svc}:${k}`, label)),
+        ...most.map(m => ({ ...row(m), sub: `${t(KIND[m.kind] || m.kind)} · ${m.plays}×`, group: t('Most played') })),
+        ...(FOLDERS[svc] || []).map(([k, label]) => ({ ...folder(`lib:${svc}:${k}`, label), ...dir })),
         ...favs.map(f => ({ ...row(f), group: t('Your favorites') }))] };
     }
     if (id.startsWith('lib:')) return library(id.slice(4));
@@ -301,6 +323,7 @@
   }
 
   window.sxCarSearch = search;   // (the car's search, also for a check from outside)
+  window.sxCarAsk = answer;
   async function answer(what, arg) {
     if (what === 'list') return list(arg);
     if (what === 'play') return play(arg);
