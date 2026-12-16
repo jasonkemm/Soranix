@@ -16,7 +16,8 @@ import java.util.List;
 /**
  * The car's lists (Android Auto): the page answers what's in a list (android-auto.js: titles in
  * your language, covers), this turns it into Android Auto's items. An answer:
- * { style: "grid" | "list", items: [{ id, title, sub, img, covers, browsable, group }] }.
+ * { style: "grid" | "list", items: [{ id, title, sub, img, covers, browsable, group, style }] }
+ * (an item's own style: a text row among covers, e.g. A–Z, which has no picture).
  * A cover is a web address (Android Auto loads https), four songs' covers a collage (CarArt),
  * none: Soranix's icon; noIcon: no picture at all (a tab, a service: text only).
  */
@@ -32,7 +33,8 @@ final class CarItems {
             JSONObject it = items.optJSONObject(i);
             if (it == null || it.optString("id").isEmpty()) continue;
             Bundle x = new Bundle();
-            x.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, grid
+            boolean asGrid = it.has("style") ? "grid".equals(it.optString("style")) : grid;
+            x.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, asGrid
                     ? MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM : MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
             if (!it.optString("group").isEmpty()) x.putString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, it.optString("group"));
             MediaDescriptionCompat.Builder d = new MediaDescriptionCompat.Builder()

@@ -208,7 +208,7 @@ test('a longer list starts with A–Z: only the letters there are, then a letter
   const c = libPage();
   c.w.webCall = async () => names.map((n, i) => ({ id: 'p' + i, name: n }));
   const list = (await c.ask('list', 'lib:nd:playlists')).data.items;
-  same([list[0].id, list[0].title, list[0].browsable], ['lib:az:nd:playlists', 'A–Z', true]);
+  same([list[0].id, list[0].title, list[0].browsable, list[0].style], ['lib:az:nd:playlists', 'A–Z', true, 'list'], 'a text row, not a cover without a picture');
   assert.equal(list.length, names.length + 1);
   same((await c.ask('list', 'lib:az:nd:playlists', 2)).data.items.map(x => x.title), ['A (2)', 'B (1)', 'C (1)', 'D (1)', 'E (1)', 'F (1)', 'G (1)', 'H (1)', 'I (1)', 'Z (2)', '# (1)']);
   same((await c.ask('list', 'lib:az=Z:nd:playlists', 3)).data.items.map(x => x.title), ['Zed', 'zulu']);
