@@ -87,7 +87,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         if (id.startsWith(CarItems.RETRY)) { if (me != null) me.notifyChildrenChanged(id.substring(CarItems.RETRY.length())); return; }
         show("loading", "Loading…");
         CarBridge.ask("play", id, START_MS, a -> {
-            if (a == null) { show("error", CarBridge.ready() ? "It didn't start. Try again." : "Open Soranix on your phone"); return; }
+            // (no answer: but if it plays by now, from a second tap or a late page, nothing to say)
+            if (a == null) { if (!playing) show("error", CarBridge.ready() ? "It didn't start. Try again." : "Open Soranix on your phone"); return; }
             if (!a.optString("error").isEmpty()) show("error", a.optString("message", a.optString("error")));
             else if (!a.optString("switching").isEmpty()) show("loading", a.optString("switching"));
         });

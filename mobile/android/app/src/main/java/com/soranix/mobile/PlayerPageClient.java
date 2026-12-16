@@ -132,4 +132,10 @@ class PlayerPageClient extends WebViewClient {
         }
         return false;
     }
+
+    /** The page is the player: while it's hidden (the phone locked, the car driving it) Android
+     *  must not freeze its process or hold back its work, as it does for a page nobody sees. */
+    static void keepPageImportant(android.webkit.WebView w) {
+        w.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);
+    }
 }

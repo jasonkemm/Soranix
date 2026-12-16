@@ -133,6 +133,7 @@ final class PageHost {
 
         WebViewAssetLoader files = new WebViewAssetLoader.Builder().setDomain(PlayerPageClient.HOST)
                 .addPathHandler("/", path -> new WebViewAssetLoader.AssetsPathHandler(app).handle("public/" + path)).build();
+        PlayerPageClient.keepPageImportant(page);
         page.setWebViewClient(new PlayerPageClient(files, bridge, retry, () -> ui.post(this::restart), this::openOutside));
         page.setWebChromeClient(new WebChromeClient() {
             // Spotify's player plays protected (DRM) audio: the web view asks the app first

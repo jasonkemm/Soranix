@@ -196,4 +196,10 @@ public class PlayerPageClientTest {
         assertFalse(PlayerPageClient.grantsProtectedMedia(a));
         assertNull(a.granted);
     }
+
+    @Test public void theHiddenPageKeepsItsImportance() {
+        android.webkit.WebView w = org.mockito.Mockito.mock(android.webkit.WebView.class);
+        PlayerPageClient.keepPageImportant(w);
+        org.mockito.Mockito.verify(w).setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, false);   // (not held back when nobody sees it)
+    }
 }

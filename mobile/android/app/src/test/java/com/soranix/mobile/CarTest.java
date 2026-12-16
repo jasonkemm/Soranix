@@ -40,6 +40,7 @@ public class CarTest {
         app = ApplicationProvider.getApplicationContext();
         PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.buttons = new JSONArray();
         PlaybackService.ensureSession(app);
+        PlaybackService.clear(app);   // (nothing plays: the statics are the last test's otherwise)
         CarBridge.pageGone();
         idle();
     }
@@ -176,6 +177,16 @@ public class CarTest {
         PlaybackService.carPlay("item:x");
         later(PlaybackService.START_MS);
         assertEquals("It didn't start. Try again.", PlaybackService.state().getErrorMessage().toString());
+    }
+
+    @Test public void aTapThatWasAnsweredTooLateSaysNothingIfItPlaysNow() {
+        pageHere();
+        PlaybackService.carPlay("item:x");                       // (the page never answers this one)
+        PlaybackService.update(app, "Hello Happy", "", "", "", true, 0, 0);   // (a second tap, or the page waking up: it plays)
+        later(PlaybackService.START_MS);
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, PlaybackService.state().getState());
+        assertNull(PlaybackService.state().getErrorMessage());
+        PlaybackService.update(app, "Hello Happy", "", "", "", false, 0, 0);
     }
 
     @Test public void aTapWithNoPageSaysToOpenSoranix() {
