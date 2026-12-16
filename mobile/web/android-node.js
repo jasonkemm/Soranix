@@ -116,15 +116,21 @@
     } catch (e) { throw new TypeError('fetch failed: ' + (e.message || e)); }
     const text = typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? '');
     const h = Object.fromEntries(Object.entries(r.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, url: r.url || String(url),
+    const res = { ok: r.status >= 200 && r.status < 300, status: r.status, url: r.url || String(url),
       headers: { get: k => h[String(k).toLowerCase()] ?? null },
       text: async () => text, json: async () => JSON.parse(text) };
+    res.clone = () => res;   // (the page reads an answer twice: its 429 check)
+    return res;
   }
 
-  // the page's own asks to a site that doesn't let other sites read its answers: Deezer (Spotify's
-  // Discover finds artists like yours there; the desktop adds the cross-site header itself, main.js)
+  // the page's own asks to Deezer and Spotify's Web API go through Android too:
+  // - Deezer doesn't let other sites read its answers (Spotify's Discover finds artists like yours
+  //   there; the desktop adds the cross-site header itself, main.js);
+  // - the web view keeps its connections to a site between asks, and after the phone slept or the
+  //   network changed the one to api.spotify.com can be dead: every ask then waits (the car's lists
+  //   and plays "didn't start") until the app is restarted. Android's own HTTP opens a fresh one.
   const PAGE_FETCH = window.fetch;
-  const BY_ANDROID = /^https:\/\/api\.deezer\.com\//;
+  const BY_ANDROID = /^https:\/\/api\.(deezer|spotify)\.com\//;
   window.fetch = (url, opts) => (BY_ANDROID.test(typeof url === 'string' ? url : url?.url || '') ? fetch_(url, opts) : PAGE_FETCH.call(window, url, opts));
 
   const CHROME = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '140.0.0.0';
