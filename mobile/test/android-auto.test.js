@@ -190,3 +190,36 @@ test('a tap on something from a library: played with its name and cover', async 
   same(c.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'spotify', kind: 'playlist', id: 'p1', name: 'Road trip', sub: 'me', img: 'https://p1.jpg', key: 'spotify:playlist:p1' });
   same((await c.ask('list', 'lib:nope:what', 3)).data.items, []);
 });
+
+test('a library list: most recently played first, then the service\'s order', async () => {
+  const c = libPage();
+  c.w.webCall = async () => [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Bravo' }, { id: 'c', name: 'Charlie' }];
+  const recent = carPage({ recent: [{ key: 'nd:playlist:c', at: 200 }, { key: 'nd:playlist:b', at: 100 }] });
+  Object.assign(recent.w, { webCall: c.w.webCall, LS: { get: (k, d) => d }, DB: c.w.DB });
+  same((await recent.ask('list', 'lib:nd:playlists')).data.items.map(x => x.title), ['Charlie', 'Bravo', 'Alpha']);
+  // (Pandora: its own record of each station's last play)
+  const pd = carPage({ svc: 'pd' });
+  Object.assign(pd.w, { webCall: c.w.webCall, LS: { get: (k, d) => (k === 'pdPlayedAt' ? { a: 50 } : d) }, DB: c.w.DB });
+  same((await pd.ask('list', 'lib:pd:playlists')).data.items.map(x => x.title), ['Alpha', 'Bravo', 'Charlie']);
+});
+
+test('a longer list starts with A–Z: only the letters there are, then a letter\'s items A to Z', async () => {
+  const names = ['Zed', 'zulu', 'Alpha', 'Ápple', 'Bravo', '90s Hits', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
+  const c = libPage();
+  c.w.webCall = async () => names.map((n, i) => ({ id: 'p' + i, name: n }));
+  const list = (await c.ask('list', 'lib:nd:playlists')).data.items;
+  same([list[0].id, list[0].title, list[0].browsable], ['lib:az:nd:playlists', 'A–Z', true]);
+  assert.equal(list.length, names.length + 1);
+  same((await c.ask('list', 'lib:az:nd:playlists', 2)).data.items.map(x => x.title), ['A (2)', 'B (1)', 'C (1)', 'D (1)', 'E (1)', 'F (1)', 'G (1)', 'H (1)', 'I (1)', 'Z (2)', '# (1)']);
+  same((await c.ask('list', 'lib:az=Z:nd:playlists', 3)).data.items.map(x => x.title), ['Zed', 'zulu']);
+  same((await c.ask('list', 'lib:az=A:nd:playlists', 4)).data.items.map(x => x.title), ['Alpha', 'Ápple'], 'accents: their letter');
+  same((await c.ask('list', 'lib:az=#:nd:playlists', 5)).data.items.map(x => x.title), ['90s Hits']);
+  const short = libPage();
+  short.w.webCall = async () => names.slice(0, 5).map((n, i) => ({ id: 'p' + i, name: n }));
+  assert.ok(!(await short.ask('list', 'lib:nd:playlists')).data.items.some(x => x.title === 'A–Z'), 'a short list: no A–Z');
+});
+
+test('TuneIn\'s folders keep their place after the stations', async () => {
+  const c = libPage();
+  same((await c.ask('list', 'lib:ti:dir:c=music')).data.items.map(x => x.id), ['item:ti:station:s1', 'item:ti:album:p7', 'lib:ti:dir:c=jazz']);
+});

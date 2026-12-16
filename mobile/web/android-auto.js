@@ -45,7 +45,33 @@
     return (list || []).map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: p.sub || '', img: p.imgLarge || p.img || '' }));
   }
   const station = (svc, s) => item({ svc, kind: 'station', id: String(s.videoId), name: s.title, img: s.imgLarge || s.img || '' });
+  // a library list: most recently played first (Recent's times, Pandora's own record of its stations),
+  // the rest in the service's order; longer lists start with A–Z (only the letters there are)
+  const MANY = 12;
+  const letterOf = name => { const c = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
+  async function recentFirst(rows) {
+    const at = new Map((await cmd('recent')).items.map(x => [x.key, x.at]));
+    const pd = LS.get('pdPlayedAt', {});
+    const when = r => { const key = String(r.id).replace(/^item:/, ''); return at.get(key) || (key.startsWith('pd:playlist:') ? pd[key.slice(12)] : 0) || 0; };
+    return rows.map((r, i) => [r, i]).sort((a, b) => when(b[0]) - when(a[0]) || a[1] - b[1]).map(x => x[0]);
+  }
   async function library(path) {
+    // A–Z: the letters, then a letter's items (A to Z)
+    const az = /^az(?:=([A-Z#]))?:(.*)$/.exec(path);
+    if (az) {
+      const all = (await library(az[2])).items.filter(r => !r.browsable);
+      if (!az[1]) {
+        const count = new Map(); for (const r of all) count.set(letterOf(r.title), (count.get(letterOf(r.title)) || 0) + 1);
+        return { style: 'list', items: [...count.keys()].sort((a, b) => (a === '#') - (b === '#') || a.localeCompare(b)).map(L => folder(`lib:az=${L}:${az[2]}`, `${L} (${count.get(L)})`)) };
+      }
+      return { style: 'grid', items: all.filter(r => letterOf(r.title) === az[1]).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })) };
+    }
+    const got = await libraryList(path);
+    const rows = await recentFirst(got.items.filter(r => !r.browsable));
+    const dirs = got.items.filter(r => r.browsable);
+    return { ...got, items: [...(rows.length > MANY ? [folder('lib:az:' + path, 'A–Z')] : []), ...rows, ...dirs] };
+  }
+  async function libraryList(path) {
     const [svc, what, ...rest] = path.split(':'), arg = rest.join(':');
     if (what === 'playlists') return { style: 'grid', items: (await playlistsOf(svc)).slice(0, MAX).map(row) };
     if (what === 'albums') return { style: 'grid', items: ((await api('/me/albums?limit=50')).items || []).map(x => x.album).filter(Boolean).slice(0, MAX)
