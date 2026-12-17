@@ -311,9 +311,9 @@ test('New releases: no artists followed: your top artists\' instead', async () =
 
 // ---------------------------------------------------------------- search
 
-function searchPage({ svc = 'ytm', services, answers, ...extra } = {}) {
+function searchPage({ svc = 'ytm', services, answers, S, ...extra } = {}) {
   const sv = k => ({ key: k, name: SERVICES[k].name, current: k === svc });
-  const c = carPage({ svc, answers, services: (services || ['ytm', 'pd', 'rb', 'ti', 'spotify']).map(sv) });
+  const c = carPage({ svc, answers, S, services: (services || ['ytm', 'pd', 'rb', 'ti', 'spotify']).map(sv) });
   const asked = [], played = [];
   Object.assign(c.w, {
     webCall: async (s, fn, q, f) => {
@@ -394,6 +394,34 @@ test('search in Spotify while it plays: songs, albums and playlists, with the se
   assert.equal(r.items.find(x => x.id === 'song:1').img, 'https://s.jpg');
   same(c.searched.find(a => a[0] === 'api'), ['api', '/search?q=gary%20(spotify)&type=track,album,playlist&limit=6']);
   assert.equal(c.searched.filter(a => a[0] === 'ytm' && a[1] === 'findPage').length, 0, 'YouTube Music not asked while another service plays');
+});
+
+test('search in Spotify: if Spotify does not answer, your own matching playlists stay and the car says so; Spotify\'s own answer is asked first', async () => {
+  const c = searchPage({ svc: 'spotify', services: ['spotify'] });
+  const asked = [];
+  c.w.api = async (url, o) => { asked.push(o?.webApi ? 'web' : 'session'); throw new Error('offline'); };
+  same((await c.ask('search', 'gary')).data.items.map(x => [x.group, x.id, x.title]), [
+    ['In your library', 'item:spotify:playlist:sp1', 'Gary\'s road trip'], ['Not answered', 'open', 'Spotify did not answer']]);
+  same(asked, ['web', 'session'], 'the Web API first, then the hidden web session');
+  c.w.api = async (url, o) => { if (o?.webApi) throw new Error('429'); return { tracks: { items: [{ name: 'Smoke Rings', artists: [{ name: 'Gary Allan' }] }] } }; };
+  same((await c.ask('search', 'gary', 2)).data.items.map(x => [x.group, x.title]), [['In your library', 'Gary\'s road trip'], ['Songs', 'Smoke Rings']], 'the session answers when the Web API will not');
+  c.w.api = async () => { throw new Error('offline'); };
+  same((await c.ask('playSearch', 'gary', 3)).data, {}, 'by voice: your own playlist plays, never the "did not answer" row');
+  same(c.asked.find(a => a[0] === 'play_item')[1].item.id, 'sp1');
+});
+
+test('Spotify playlists in the car: the library\'s whole list (not Spotify\'s first page), and every page when it has none', async () => {
+  const many = Array.from({ length: 130 }, (_, i) => ({ id: 'q' + i, name: 'List ' + i, owner: 'me' }));
+  const c = searchPage({ svc: 'spotify', services: ['spotify'], S: { playlists: many } });
+  const r = (await c.ask('list', 'lib:spotify:playlists')).data;
+  assert.equal(r.items.filter(x => !x.browsable).length, 100, 'as many as the car shows well, from the whole list');
+  assert.equal(r.items[0].title, 'A–Z');
+  assert.equal(r.items[1].title, 'List 0');
+  const d = searchPage({ svc: 'spotify', services: ['spotify'], S: { playlists: [] }, LS: { get: (k, def) => def } });
+  const pages = [];
+  d.w.api = async url => { pages.push(url); const off = +/offset=(\d+)/.exec(url)[1]; return { items: Array.from({ length: 50 }, (_, i) => ({ id: 'z' + (off + i), name: 'Z ' + (off + i), owner: { display_name: 'me' }, images: [] })), next: off < 100 ? 'more' : null }; };
+  assert.equal((await d.ask('list', 'lib:spotify:playlists')).data.items.filter(x => !x.browsable).length, 100);
+  assert.equal(pages.length, 3, 'three pages of 50');
 });
 
 test('search: a failing or slow service is left out; the Local player has nothing to search', async () => {
