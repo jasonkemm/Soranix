@@ -46,8 +46,8 @@ test('a Pandora song lets the page read its sound first (the equalizer hears it)
   const src = fs.readFileSync(path.join(__dirname, '..', 'pandora-main.js'), 'utf8');
   const stream = /async stream\(id\) \{[\s\S]*?\n {4}\},/.exec(core)[0];
   assert.match(stream, /onStream\(\);\s*return \{ url: t\.url/, 'just before the song\'s address is given');
-  assert.match(core, /function create\(\{ post: httpPost, blowfish, store, onStream = \(\) => \{\} \}\)/);
-  assert.match(src, /create\(\{ post, blowfish, store, onStream \}\)/);
+  assert.match(core, /function create\(\{ post: httpPost, blowfish, store, onStream = \(\) => \{\}, http = null \}\)/);
+  assert.match(src, /create\(\{ post, blowfish, store, onStream, http \}\)/);
   assert.match(src, /function register\(ipcMain, app, \{ onStream = \(\) => \{\} \} = \{\}\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), /require\('\.\/pandora-main'\)\.register\(ipcMain, app, \{ onStream: allowRadioSound \}\)/);
 });

@@ -297,8 +297,19 @@
     const spot = on.has('spotify') ? await spotifyKept('carSpotifyRecent', spotifyRecent).catch(() => null) : null;
     mine.forEach(x => seen.set(x.key, x));   // (so the app's Recents can find them too)
     const have = new Set(mine.map(x => x.key));
-    const extra = (spot || []).map(x => item({ svc: 'spotify', ...x })).filter(x => !have.has(x.key));
+    const extra = [...(spot || []).map(x => item({ svc: 'spotify', ...x })), ...await pandoraRecent()].filter(x => !have.has(x.key));
     return { style: 'grid', items: [...mine.map(row), ...extra.map(x => row(x, true))].slice(0, MAX) };
+  }
+  // Pandora's own recent stations (its app's My Collection > Recent: plays there count too), newest first;
+  // the last answer is kept for when Pandora can't be reached
+  async function pandoraRecent() {
+    if (!(await cmd('services')).services.some(x => x.key === 'pd')) return [];
+    let ids;
+    try { ids = await within(webCall('pd', 'recent'), SEARCH_MS); LS.set('carPandoraRecent', ids); }
+    catch { ids = (() => { try { return LS.get('carPandoraRecent', []); } catch { return []; } })(); }
+    if (!ids?.length) return [];
+    const mineByKey = new Map((await playlistsOf('pd').catch(() => [])).map(x => [x.id, x]));
+    return ids.map(id => mineByKey.get(String(id))).filter(Boolean);
   }
   // Playlists: every service's own lists (a heading each, the playing one first, most recent first), and a row to all of a long one
   const SHOWN = 12;
