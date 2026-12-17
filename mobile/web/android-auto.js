@@ -324,6 +324,7 @@
   }
 
   // the app's "Across your services > Playlists": the same lists, as items (the folders stay in the car)
+  window.sxAllRecents = async () => (await recents()).items.map(r => seen.get(String(r.id).replace(/^item:/, ''))).filter(Boolean);
   window.sxAllPlaylists = async () => (await allPlaylists()).items.filter(r => /^item:/.test(r.id)).map(r => ({ ...seen.get(r.id.slice(5)), group: r.group })).filter(x => x.key);
   async function list(id) {
     if (id === 'root') return { items: TABS.map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };

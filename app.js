@@ -3790,7 +3790,8 @@ async function openSxList(id, push = true) {
   L.node = id; renderTree();
   const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : id === 'sxlists' ? 'Playlists' : window.sxAllPlaylists ? 'Recents' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
   setView(view, push);
-  const items = id === 'sxlists' ? (await window.sxAllPlaylists?.().catch(() => [])) || [] : (await remoteCommand(fav ? 'favorites' : 'recent')).items || [];
+  const items = id === 'sxlists' ? (await window.sxAllPlaylists?.().catch(() => [])) || []
+    : id === 'sxrecent' && window.sxAllRecents ? (await window.sxAllRecents().catch(() => [])) : (await remoteCommand(fav ? 'favorites' : 'recent')).items || [];
   const logos = {};
   for (const svc of new Set(items.filter(it => !it.img && !(it.covers || []).length).map(it => it.svc))) logos[svc] = await sxLogo(svc);
   view.rows = sxCards(items, logos); view.loading = false;
