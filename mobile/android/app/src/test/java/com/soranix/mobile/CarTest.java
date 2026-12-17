@@ -367,6 +367,42 @@ public class CarTest {
         try { p.openFile(Uri.parse("content://" + PKG + ".carart/t?name=x&color=zzz"), "r"); fail("a colour only"); } catch (java.io.FileNotFoundException expected) { }
     }
 
+    @Test public void aServicesItemsCoverGetsItsMarkInTheCorner() {
+        Uri one = CarItems.icon(j("{img:'https://x/own.jpg', svc:'spotify'}"), PKG);
+        assertEquals("/b", one.getPath());
+        assertEquals(Arrays.asList("https://x/own.jpg"), one.getQueryParameters("u"));
+        assertEquals("spotify", one.getQueryParameter("s"));
+        Uri four = CarItems.icon(j("{svc:'pd', covers:['https://a','https://b','https://c','https://d']}"), PKG);
+        assertEquals(4, four.getQueryParameters("u").size());
+        assertEquals("a service's tile (no cover yet) is unchanged", "/t", CarItems.icon(j("{svc:'px', tile:{name:'Plex', color:'#E5A00D'}}"), PKG).getPath());
+        assertEquals("no service: the cover as before", "https://x/own.jpg", CarItems.icon(j("{img:'https://x/own.jpg'}"), PKG).toString());
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void theMarkIsDrawnOnTheCoversCornerAndOnlyGivenCoversAreFetched() throws Exception {
+        Bitmap red = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888); red.eraseColor(Color.RED);
+        for (String svc : new String[]{"spotify", "ytm", "pd", "sc", "px", "nd", "rb", "ti", "lf"}) {
+            Bitmap out = CarArt.badged(Arrays.asList(red), svc);
+            assertEquals(CarArt.SIZE, out.getWidth());
+            assertEquals(svc + ": the cover elsewhere", Color.RED, out.getPixel(CarArt.SIZE - 20, 20));
+            assertEquals(svc + ": a white rim round the mark", Color.WHITE, out.getPixel(70, 272));
+            assertNotEquals(svc + ": the mark is not the cover", Color.RED, out.getPixel(70, 330 - 40));
+        }
+        Bitmap sp = CarArt.badged(Arrays.asList(red), "spotify");
+        assertEquals("Spotify's green", 0xFF1DB954, sp.getPixel(70, 285));
+        assertFalse("not given", CarArt.allowedBadge(Arrays.asList("https://z/1"), "spotify"));
+        CarArt.badgeUri(PKG, Arrays.asList("https://z/1"), "spotify");
+        assertTrue(CarArt.allowedBadge(Arrays.asList("https://z/1"), "spotify"));
+        assertFalse("a service key only", CarArt.allowedBadge(Arrays.asList("https://z/1"), "../x"));
+        assertFalse("one or four", CarArt.allowedBadge(Arrays.asList("https://z/1", "https://z/1"), "spotify"));
+        CarArt p = org.robolectric.Robolectric.setupContentProvider(CarArt.class, PKG + ".carart");
+        CarArt.Fetch real = CarArt.fetch;
+        CarArt.fetch = url -> red;
+        try (android.os.ParcelFileDescriptor fd = p.openFile(CarArt.badgeUri(PKG, Arrays.asList("https://z/1"), "spotify"), "r")) { assertTrue(fd.getStatSize() > 0); }
+        finally { CarArt.fetch = real; }
+        try { p.openFile(Uri.parse("content://" + PKG + ".carart/b?u=https://evil/x&s=sp"), "r"); fail("refused"); } catch (java.io.FileNotFoundException expected) { }
+    }
+
     @Test public void onlyCoversTheCarWasGivenAreFetched() throws Exception {
         List<String> four = Arrays.asList("https://a/1", "https://a/2", "https://a/3", "https://a/4");
         assertFalse("not given yet", CarArt.allowed(four));

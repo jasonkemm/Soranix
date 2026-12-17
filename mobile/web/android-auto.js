@@ -19,7 +19,9 @@
   const color = svc => (svc === 'spotify' ? '#1DB954' : (typeof WEB === 'object' && WEB[svc]?.logoColor) || '#33FF33');
   // (Favorites and Recent, which mix services: "service · what it is"; a service's own lists: the
   //  item's own detail, an album's artist and date, a playlist's owner)
-  const row = (it, own = false) => ({ id: 'item:' + it.key, title: it.name || svcName(it.svc), sub: own && it.sub ? it.sub : svcName(it.svc) + ' · ' + t(KIND[it.kind] || it.kind), img: it.img || '', covers: it.covers || [],
+  // (the service is the mark in the cover's corner, "svc": not its name in the text)
+  const kindText = k => { const x = t(KIND[k] || k); return x.charAt(0).toUpperCase() + x.slice(1); };
+  const row = (it, own = false) => ({ id: 'item:' + it.key, title: it.name || svcName(it.svc), sub: own && it.sub ? it.sub : kindText(it.kind), img: it.img || '', covers: it.covers || [], svc: it.svc,
     tile: { name: svcName(it.svc), color: color(it.svc) } });
   const likedOf = svc => ({ key: `${svc}:liked:liked`, svc, kind: 'liked', id: 'liked', name: info(svc)?.liked || '' });
 
@@ -235,7 +237,7 @@
     for (const f of (await cmd('favorites')).items) { const n = words(f.name).join(' '); if (w.length && w.every(x => n.includes(x))) own(item(f)); }
     const items = [];
     const put = (group, list, text) => list.forEach(it => items.push({ ...row(it, true), sub: text(it), group, style: 'list' }));
-    put(t('In your library'), mine.slice(0, 8), it => `${svcName(it.svc)} · ${t(KIND[it.kind] || it.kind)}`);
+    put(t('In your library'), mine.slice(0, 8), it => kindText(it.kind));
     // songs: the playing service's, played from the tapped one
     got.forEach((r, i) => {
       if (!r?.songs.length) return;
@@ -243,12 +245,12 @@
       all.forEach((s, j) => {
         const id = 'song:' + (++songN);
         songs.set(id, { rows: all, index: j });
-        items.push({ id, title: s.name || '', sub: `${artistsOf(s)} · ${svcName(svc)}`, img: s.imgLarge || s.img || '', group: t('Songs'), style: 'list', tile: { name: svcName(svc), color: color(svc) } });
+        items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', svc, group: t('Songs'), style: 'list', tile: { name: svcName(svc), color: color(svc) } });
       });
     });
     const some = (key, n) => got.flatMap(r => (r?.[key] || []).filter(x => !have.has(x.key)).slice(0, PER_SVC)).slice(0, n);
-    put(t('Albums'), some('albums', 6), it => [it.sub, svcName(it.svc)].filter((x, i, a) => x && a.indexOf(x) === i).join(' · '));
-    put(t('Playlists and stations'), some('lists', 9), it => [svcName(it.svc), it.sub && it.sub !== svcName(it.svc) ? it.sub : t(KIND[it.kind] || it.kind)].join(' · '));
+    put(t('Albums'), some('albums', 6), it => it.sub || kindText(it.kind));
+    put(t('Playlists and stations'), some('lists', 9), it => it.sub && it.sub !== svcName(it.svc) ? it.sub : kindText(it.kind));
     // (not asked now: one row each that switches to it and plays what it finds)
     got.forEach((r, i) => {
       if (r?.offer) put(t('Search other services'), [item({ svc: svcs[i], kind: 'view', id: 'search:' + q, name: `${t('Search')} ${svcName(svcs[i])}: ${q}` })], () => t('Switches to it and plays the first results'));

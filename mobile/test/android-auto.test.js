@@ -50,12 +50,13 @@ test('Favorites and Recents as covers: name, service and what it is, covers', as
   const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'ti', name: 'TuneIn' }], favorites: [fav('ti', 'station', 's9', 'NRJ', { img: 'https://n.png' })], recent: [fav('ytm', 'liked', 'liked', 'Liked music', { covers: ['https://a'] })] });
   const f = (await c.ask('list', 'tab:favs')).data;
   assert.equal(f.style, 'grid');
-  same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'TuneIn · station', img: 'https://n.png', covers: [], tile: { name: 'TuneIn', color: '#14D8CC' } }]);
+  same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'Station', img: 'https://n.png', covers: [], svc: 'ti', tile: { name: 'TuneIn', color: '#14D8CC' } }]);
   const r = (await c.ask('list', 'tab:recent', 2)).data;
   assert.equal(r.style, 'grid');
   same(r.items[0].covers, ['https://a']);
   same(r.items[0].tile, { name: 'YouTube Music', color: '#33FF33' }, 'a service without a colour here: the player\'s green');
-  assert.equal(r.items[0].sub, 'YouTube Music · liked list');
+  assert.equal(r.items[0].sub, 'Liked list');
+  assert.equal(r.items[0].svc, 'ytm', 'the service is the mark on the cover');
 });
 
 test('Browse: each service, the playing one said; inside: its liked list, then its folders (favorites are in Favorites)', async () => {
@@ -195,7 +196,7 @@ test('Spotify in the car: its playlists and saved albums, with covers', async ()
   const store = {};
   const c = libPage({ svc: 'spotify' });
   c.w.LS = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
-  same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'me', img: 'https://p1.jpg', covers: [], tile: { name: 'Spotify', color: '#1DB954' } }], 'a library row: its own detail (the owner)');
+  same((await c.ask('list', 'lib:spotify:playlists')).data.items, [{ id: 'item:spotify:playlist:p1', title: 'Road trip', sub: 'me', img: 'https://p1.jpg', covers: [], svc: 'spotify', tile: { name: 'Spotify', color: '#1DB954' } }], 'a library row: its own detail (the owner)');
   same((await c.ask('list', 'lib:spotify:albums', 2)).data.items.map(x => [x.id, x.title, x.img]), [['item:spotify:album:a1', 'Takk', 'https://a1.jpg']]);
 });
 
@@ -372,11 +373,11 @@ test('search: by what you look for: your library first, then songs, albums, play
   const r = (await c.ask('search', 'gary allan')).data;
   assert.equal(r.style, 'list');
   same(r.items.map(x => [x.group, x.id, x.title, x.sub]), [
-    ['In your library', 'item:pd:playlist:st1', 'Gary Allan Radio', 'Pandora · playlist'],
-    ['Songs', 'song:1', 'Smoke Rings', 'Gary Allan · YouTube Music'], ['Songs', 'song:2', 'Songs', 'Gary Allan, Friend · YouTube Music'],
-    ['Albums', 'item:ytm:album:al', 'Ruins', 'Gary Allan • 2013 · YouTube Music'], ['Albums', 'item:ti:album:p7', 'Gary Talks', 'Podcast · TuneIn'],
-    ['Playlists and stations', 'item:ytm:playlist:pl', 'Gary mix', 'YouTube Music · playlist'], ['Playlists and stations', 'item:pd:playlist:new:R1', 'Gary Allan', 'Pandora · New station • from the artist'],
-    ['Playlists and stations', 'item:rb:station:r1', 'Gary FM', 'Radio · station'], ['Playlists and stations', 'item:ti:station:t1', 'Gary Radio', 'TuneIn · station'],
+    ['In your library', 'item:pd:playlist:st1', 'Gary Allan Radio', 'Playlist'],
+    ['Songs', 'song:1', 'Smoke Rings', 'Gary Allan'], ['Songs', 'song:2', 'Songs', 'Gary Allan, Friend'],
+    ['Albums', 'item:ytm:album:al', 'Ruins', 'Gary Allan • 2013'], ['Albums', 'item:ti:album:p7', 'Gary Talks', 'Podcast'],
+    ['Playlists and stations', 'item:ytm:playlist:pl', 'Gary mix', 'Playlist'], ['Playlists and stations', 'item:pd:playlist:new:R1', 'Gary Allan', 'New station • from the artist'],
+    ['Playlists and stations', 'item:rb:station:r1', 'Gary FM', 'Station'], ['Playlists and stations', 'item:ti:station:t1', 'Gary Radio', 'Station'],
     ['Search other services', 'item:spotify:view:search:gary allan', 'Search Spotify: gary allan', 'Switches to it and plays the first results']]);
   assert.ok(r.items.every(x => x.style === 'list'));
   same(c.searched.filter(a => a[0] === 'pd' && a[1] === 'findPage'), [['pd', 'findPage', 'gary allan', 'playlists']], 'Pandora: stations from an artist, song or genre');
@@ -387,7 +388,7 @@ test('search: your favorites that match are in your library too (each once, even
   const d = searchPage({ svc: 'pd', services: ['pd'], webCall: async (s, fn) => (fn === 'playlists' ? [{ id: 'st1', name: 'Gary Allan Radio' }] : { items: [] }) });
   d.w.remoteCommand = async (name) => (name === 'favorites' ? { items: [fav('pd', 'playlist', 'st1', 'Gary Allan Radio'), fav('rb', 'station', 'r9', 'Gary FM', { img: 'https://g.png' }), fav('rb', 'station', 'x', 'Other')] }
     : name === 'services' ? { services: [{ key: 'pd', name: 'Pandora', current: true }] } : {});
-  same((await d.ask('search', 'gary')).data.items.map(x => [x.group, x.id, x.sub]), [['In your library', 'item:pd:playlist:st1', 'Pandora · playlist'], ['In your library', 'item:rb:station:r9', 'Radio · station']]);
+  same((await d.ask('search', 'gary')).data.items.map(x => [x.group, x.id, x.sub]), [['In your library', 'item:pd:playlist:st1', 'Playlist'], ['In your library', 'item:rb:station:r9', 'Station']]);
 });
 
 test('search: a tapped song plays with the songs found after it', async () => {
@@ -415,10 +416,10 @@ test('search in Spotify while it plays: songs, albums and playlists, with the se
   };
   const r = (await c.ask('search', 'gary')).data;
   same(r.items.map(x => [x.group, x.id, x.title, x.sub]), [
-    ['In your library', 'item:spotify:playlist:sp1', 'Gary\'s road trip', 'Spotify · playlist'], ['In your library', 'item:pd:playlist:st1', 'Gary Allan Radio', 'Pandora · playlist'],
-    ['In your library', 'item:ytm:playlist:old', 'Old gary mix', 'YouTube Music · playlist'],
-    ['Songs', 'song:1', 'Smoke Rings', 'Gary Allan · Spotify'], ['Albums', 'item:spotify:album:a1', 'Ruins', 'Gary Allan · Spotify'],
-    ['Playlists and stations', 'item:spotify:playlist:p1', 'Country', 'Spotify · playlist'], ['Playlists and stations', 'item:pd:playlist:new:R1', 'Gary Allan', 'Pandora · New station • from the artist'],
+    ['In your library', 'item:spotify:playlist:sp1', 'Gary\'s road trip', 'Playlist'], ['In your library', 'item:pd:playlist:st1', 'Gary Allan Radio', 'Playlist'],
+    ['In your library', 'item:ytm:playlist:old', 'Old gary mix', 'Playlist'],
+    ['Songs', 'song:1', 'Smoke Rings', 'Gary Allan'], ['Albums', 'item:spotify:album:a1', 'Ruins', 'Gary Allan'],
+    ['Playlists and stations', 'item:spotify:playlist:p1', 'Country', 'Playlist'], ['Playlists and stations', 'item:pd:playlist:new:R1', 'Gary Allan', 'New station • from the artist'],
     ['Search other services', 'item:ytm:view:search:gary', 'Search YouTube Music: gary', 'Switches to it and plays the first results']]);
   assert.equal(r.items.find(x => x.id === 'song:1').img, 'https://s.jpg');
   same(c.searched.find(a => a[0] === 'api'), ['api', '/search?q=gary%20(spotify)&type=track,album,playlist&limit=6']);
@@ -456,7 +457,7 @@ test('Spotify playlists in the car: the library\'s whole list (not Spotify\'s fi
 test('search: a failing or slow service is left out; the Local player has nothing to search', async () => {
   const c = searchPage({ svc: 'pd', services: ['pd', 'rb', 'lf'],
     webCall: async (s, fn) => { if (s === 'rb') throw new Error('offline'); return fn === 'playlists' ? [] : { items: [{ type: 'playlist', id: 'new:R1', name: 'Gary Allan', sub: '' }] }; } });
-  same((await c.ask('search', 'gary')).data.items.map(x => [x.group, x.id, x.sub]), [['Playlists and stations', 'item:pd:playlist:new:R1', 'Pandora · playlist']]);
+  same((await c.ask('search', 'gary')).data.items.map(x => [x.group, x.id, x.sub]), [['Playlists and stations', 'item:pd:playlist:new:R1', 'Playlist']]);
   const slow = searchPage({ svc: 'pd', services: ['pd'], webCall: () => new Promise(() => {}) });
   slow.w.setTimeout = (f, ms) => setTimeout(f, ms === 6000 ? 5 : ms);
   same((await slow.ask('search', 'gary')).data.items.map(x => [x.id, x.title, x.sub]), [['open', 'Nothing found', 'gary']]);
@@ -498,7 +499,7 @@ test('Favorites: yours first, then what you play a lot that isn\'t one yet, with
   const c = carPage({ favorites: [fav('rb', 'station', 's1', 'Jazz FM')], answers: { mostPlayed: { items: most } } });
   const r = (await c.ask('list', 'tab:favs')).data;
   assert.equal(r.style, 'grid');
-  same(r.items.map(x => [x.group, x.id, x.sub]), [['Your favorites', 'item:rb:station:s1', 'Radio · station'], ['Most played', 'item:pd:playlist:st1', 'Pandora · playlist · 14×'], ['Most played', 'item:spotify:playlist:p1', 'Spotify · playlist · 3×']]);
+  same(r.items.map(x => [x.group, x.id, x.sub]), [['Your favorites', 'item:rb:station:s1', 'Station'], ['Most played', 'item:pd:playlist:st1', 'Playlist · 14×'], ['Most played', 'item:spotify:playlist:p1', 'Playlist · 3×']]);
   same(c.asked.find(a => a[0] === 'mostPlayed')[1], { unfavorited: true }, 'not what is already a favorite');
   const none = carPage({ favorites: [fav('rb', 'station', 's1', 'Jazz FM')] });
   same((await none.ask('list', 'tab:favs')).data.items.map(x => x.group), [undefined], 'nothing played a lot yet: just the favorites, no headings');
