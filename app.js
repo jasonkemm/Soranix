@@ -1445,7 +1445,7 @@ async function loadMore() {
 }
 
 async function openNode(id) {
-  if (id === 'sxfav' || id === 'sxrecent') return openSxList(id);
+  if (id === 'sxfav' || id === 'sxrecent' || id === 'sxlists') return openSxList(id);
   if (id === 'mixnew') { const l = await mixNew(); if (l) mixOpen(l.id); return; }
   if (id.startsWith('mix:')) { L.node = id; renderTree(); return mixOpen(id.slice(4)); }
   if (typeof locOn === 'function' && locOn()) return lfOpenNode(id);
@@ -3743,7 +3743,7 @@ function playlistMenu(e, p) {
 const SX_KIND = { liked: 'liked list', playlist: 'playlist', album: 'album', station: 'station', artist: 'artist', podcast: 'podcast', view: 'list' };
 const sxOn = () => typeof remoteCommand === 'function';
 const sxSvcName = k => window.SxServices?.serviceInfo(k)?.name || k;
-const sxTreeNodes = () => (sxOn() ? [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']] : []);
+const sxTreeNodes = () => (sxOn() ? (typeof window === 'object' && window.sxAllPlaylists ? [['grp', 'Across your services'], ['sxrecent', 'Recents'], ['sxlists', 'Playlists'], ['sxfav', 'Favorites']] : [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']]) : []);
 // no cover of its own (a liked list) and no songs' covers yet: Soranix's badge in the service's
 // colour (as the player's logo; drawn once and kept: redLogoUrl), Spotify's in its own green
 const sxLogo = svc => new Promise(res => (svc !== 'spotify' && typeof WEB === 'object' && WEB[svc] && typeof redLogoUrl === 'function' ? redLogoUrl(res, svc) : res('icons/badge.png')));
@@ -3788,13 +3788,13 @@ function sxPlaying() {
 async function openSxList(id, push = true) {
   const fav = id === 'sxfav';
   L.node = id; renderTree();
-  const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
+  const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : id === 'sxlists' ? 'Playlists' : window.sxAllPlaylists ? 'Recents' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
   setView(view, push);
-  const r = await remoteCommand(fav ? 'favorites' : 'recent'), items = r.items || [];
+  const items = id === 'sxlists' ? (await window.sxAllPlaylists?.().catch(() => [])) || [] : (await remoteCommand(fav ? 'favorites' : 'recent')).items || [];
   const logos = {};
   for (const svc of new Set(items.filter(it => !it.img && !(it.covers || []).length).map(it => it.svc))) logos[svc] = await sxLogo(svc);
   view.rows = sxCards(items, logos); view.loading = false;
-  if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : 'Nothing played yet.';
+  if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : id === 'sxlists' ? 'No playlists yet: play something once and your lists show here.' : 'Nothing played yet.';
   if (L.view === view) renderView();
 }
 // right-click on a library card: the menu its row has in a list (a song's; an album's, playlist's or
@@ -3804,6 +3804,7 @@ function setupSxMenus() {
   document.addEventListener('contextmenu', e => {
     const c = e.target.closest?.('#cards .ytcard'), v = L.view;
     const r = c && v?.rows[+c.dataset.i]; if (!r) return;
+    if (v.node === 'sxlists' && r.sx) { e.preventDefault(); e.stopPropagation(); return openMenu(e, [{ label: 'Play', key: 'Enter', fn: () => sxPlay(r.sx) }, { label: 'Add to Favorites', fn: () => sxFavorite(r.sx) }]); }
     if (!/^sx(fav|recent)$/.test(v.node || '')) {
       e.preventDefault(); e.stopPropagation();
       if (r.type === 'track') return songMenu(e, [r], { from: 'lib' });
