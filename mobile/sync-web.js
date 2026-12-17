@@ -31,6 +31,6 @@ html = html.replace('<script src="ytm.js"></script>', ['<script src="android-wak
 html = html.replace('<script src="radio.js"></script>', '<script src="radio.js"></script>\n<script src="android-radio.js"></script>');
 html = html.replace('<script src="tunein.js"></script>', '<script src="tunein.js"></script>\n<script src="android-tunein.js"></script>');
 html = html.replace('<script src="remote.js"></script>', '<script src="remote.js"></script>\n<script src="android-auto.js"></script>');
-html = html.replace('<script src="app.js"></script>', '<script src="app.js"></script>\n<script src="android-audio.js"></script>');
+html = html.replace('<script src="app.js"></script>', '<script src="app.js"></script>\n<script src="android-audio.js"></script>\n<script src="android-favorites.js"></script>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 console.log('www/ ready:', fs.readdirSync(OUT).length, 'entries');
