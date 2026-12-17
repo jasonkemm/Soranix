@@ -25,7 +25,7 @@ function carPage({ favorites = [], recent = [], services = [], answers = {}, svc
   const p = page({ globals: {
     __consts: pageConsts,
     remoteCommand, SxServices: { SERVICES, serviceInfo },
-    I18n: { t: s => (s === 'Recent' ? 'Senaste' : s) },
+    I18n: { t: s => (s === 'Recents' ? 'Senaste' : s) },
     WEB: { ti: { logoColor: '#14D8CC' } },
     pdRate: async (tracks, up) => did.push(['rate', tracks[0].id, up]),
     playIndex: i => did.push(['playIndex', i]),
@@ -40,32 +40,61 @@ function carPage({ favorites = [], recent = [], services = [], answers = {}, svc
   return { p, w: p.window, asked, did, ask };
 }
 
-test('the car\'s tabs: Recent, Favorites, Services, in your language', async () => {
+test('the car\'s four tabs: Recents, Playlists, Favorites, Browse, in your language', async () => {
   const c = carPage();
-  same((await c.ask('list', 'root')).data.items.map(x => [x.id, x.title, x.browsable, x.noIcon]), [['tab:recent', 'Senaste', true, true], ['tab:favs', 'Favorites', true, true], ['tab:svcs', 'Services', true, true]]);
+  same((await c.ask('list', 'root')).data.items.map(x => [x.id, x.title, x.browsable, x.noIcon]), [['tab:recent', 'Senaste', true, true], ['tab:lists', 'Playlists', true, true], ['tab:favs', 'Favorites', true, true], ['tab:svcs', 'Browse', true, true]]);
   assert.equal(c.p.called('carReady').length, 1, 'the page says it\'s there');
 });
 
-test('Favorites as covers, Recent as a list: name, service and what it is, covers', async () => {
-  const c = carPage({ favorites: [fav('ti', 'station', 's9', 'NRJ', { img: 'https://n.png' })], recent: [fav('ytm', 'liked', 'liked', 'Liked music', { covers: ['https://a'] })] });
+test('Favorites and Recents as covers: name, service and what it is, covers', async () => {
+  const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'ti', name: 'TuneIn' }], favorites: [fav('ti', 'station', 's9', 'NRJ', { img: 'https://n.png' })], recent: [fav('ytm', 'liked', 'liked', 'Liked music', { covers: ['https://a'] })] });
   const f = (await c.ask('list', 'tab:favs')).data;
   assert.equal(f.style, 'grid');
   same(f.items, [{ id: 'item:ti:station:s9', title: 'NRJ', sub: 'TuneIn · station', img: 'https://n.png', covers: [], tile: { name: 'TuneIn', color: '#14D8CC' } }]);
   const r = (await c.ask('list', 'tab:recent', 2)).data;
-  assert.equal(r.style, 'list');
+  assert.equal(r.style, 'grid');
   same(r.items[0].covers, ['https://a']);
   same(r.items[0].tile, { name: 'YouTube Music', color: '#33FF33' }, 'a service without a colour here: the player\'s green');
   assert.equal(r.items[0].sub, 'YouTube Music · liked list');
 });
 
-test('Services: each one, the playing one said; inside: its liked list, then its favorites', async () => {
+test('Browse: each service, the playing one said; inside: its liked list, then its folders (favorites are in Favorites)', async () => {
   const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'pd', name: 'Pandora', current: false }],
-    favorites: [fav('pd', 'playlist', 'st1', 'Tom Petty Radio'), fav('pd', 'liked', 'liked', 'Shuffle (all stations)'), fav('ytm', 'playlist', 'p', 'Gym')] });
+    favorites: [fav('pd', 'playlist', 'st1', 'Tom Petty Radio')] });
   same((await c.ask('list', 'tab:svcs')).data.items.map(x => [x.id, x.title, x.sub, x.browsable]), [['svc:ytm', 'YouTube Music', 'Playing now', true], ['svc:pd', 'Pandora', '', true]]);
   same((await c.ask('list', 'svc:pd', 2)).data.items.map(x => [x.id, x.title, x.browsable || false, x.group || '']), [
-    ['item:pd:liked:liked', 'Shuffle (all stations)', false, ''], ['lib:pd:playlists', 'Stations', true, ''], ['lib:pd:genres', 'Your genres', true, ''],
-    ['item:pd:playlist:st1', 'Tom Petty Radio', false, 'Your favorites']]);
+    ['item:pd:liked:liked', 'Shuffle (all stations)', false, ''], ['lib:pd:playlists', 'Stations', true, ''], ['lib:pd:genres', 'Your genres', true, '']]);
   same((await c.ask('list', 'nope', 3)).data.items, []);
+});
+
+test('Recents: only the services chosen in Soranix; Soranix\'s plays first, then what Spotify\'s history adds, each once', async () => {
+  const c = carPage({ svc: 'spotify', services: [{ key: 'spotify', name: 'Spotify', current: true }, { key: 'pd', name: 'Pandora' }],
+    recent: [fav('pd', 'playlist', 'st1', 'Luke Radio'), fav('rb', 'station', 'r1', 'Gone FM'), fav('spotify', 'view', 'search:gary', 'Search Spotify: gary'), fav('spotify', 'playlist', 'p1', 'Road trip')] });
+  c.w.api = async () => ({ items: [{ context: { type: 'playlist', uri: 'spotify:playlist:p1' }, track: {} }, { context: { type: 'album', uri: 'spotify:album:a1' }, track: { album: { id: 'a1', name: 'Takk', artists: [{ name: 'Sigur Rós' }] } } }] });
+  require('vm').runInContext("S.playlists = [{ id: 'p1', name: 'Road trip', owner: 'me' }];", c.w);
+  c.w.LS = { get: (k, d) => d, set() {} };
+  const r = (await c.ask('list', 'tab:recent')).data;
+  assert.equal(r.style, 'grid');
+  same(r.items.map(x => x.id), ['item:pd:playlist:st1', 'item:spotify:playlist:p1', 'item:spotify:album:a1'], 'Radio is not chosen and a search is not a place to return to: not shown');
+  const off = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }], recent: [fav('spotify', 'playlist', 'p1', 'Road trip')] });
+  off.w.api = async () => { throw new Error('never asked'); };
+  same((await off.ask('list', 'tab:recent')).data.items, [], 'Spotify not chosen: nothing of it, and not asked');
+});
+
+test('Playlists: each chosen service\'s lists under its name (the playing one first), a row to all of a long one', async () => {
+  const many = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + i, name: 'Mix ' + i }));
+  const c = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }, { key: 'sc', name: 'SoundCloud' }, { key: 'rb', name: 'Radio' }] });
+  c.w.LS = { get: (k, d) => d, set() {} };
+  c.w.webCall = async (s, fn) => (fn === 'playlists' ? (s === 'sc' ? many : s === 'pd' ? [{ id: 's1', name: 'Zed' }] : []) : []);
+  const r = (await c.ask('list', 'tab:lists')).data;
+    assert.equal(r.style, 'grid');
+  same([...new Set(r.items.map(x => x.group))], ['Pandora', 'SoundCloud'], 'the playing one first; Radio has no playlists and is not chosen as one');
+  same(r.items.filter(x => x.group === 'SoundCloud').slice(-1)[0], { id: 'lib:sc:playlists', title: 'All 15 playlists', sub: '', browsable: true, noIcon: true, style: 'list', group: 'SoundCloud' });
+  assert.equal(r.items.filter(x => x.group === 'SoundCloud').length, 13);
+  const none = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }] });
+  none.w.LS = c.w.LS;
+  none.w.webCall = async () => [];
+  same((await none.ask('list', 'tab:lists')).data.items.map(x => x.id), ['open']);
 });
 
 test('a tap: the favorite or recent item it was, played from where it was', async () => {
@@ -275,11 +304,11 @@ function spotifyPage(svc = 'spotify') {
   return { c, store, asked };
 }
 
-test('Spotify in the car: your top songs and Discover\'s mix, then Jump back in, playlists, albums, new releases', async () => {
+test('Spotify in the car: your top songs and Discover\'s mix, then playlists, albums, new releases (Jump back in is in Recents)', async () => {
   const { c } = spotifyPage();
   same((await c.ask('list', 'svc:spotify')).data.items.map(x => [x.id, x.title, x.browsable || false]), [
     ['item:spotify:liked:liked', 'Liked Songs', false], ['item:spotify:view:top', 'Your Top Songs', false], ['item:spotify:view:discover', 'Discover mix', false],
-    ['lib:spotify:recent', 'Jump back in', true], ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
+    ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
 });
 
 test('Jump back in: the albums and playlists your recent songs came from, newest first, each once', async () => {
@@ -473,21 +502,6 @@ test('Favorites: yours first, then what you play a lot that isn\'t one yet, with
   same(c.asked.find(a => a[0] === 'mostPlayed')[1], { unfavorited: true }, 'not what is already a favorite');
   const none = carPage({ favorites: [fav('rb', 'station', 's1', 'Jazz FM')] });
   same((await none.ask('list', 'tab:favs')).data.items.map(x => x.group), [undefined], 'nothing played a lot yet: just the favorites, no headings');
-});
-
-test('a service: its most played after its quick plays, then its folders under Library', async () => {
-  const most = [{ ...fav('pd', 'playlist', 'st1', 'Luke Combs Radio'), plays: 14 }, { ...fav('pd', 'liked', 'liked', 'Shuffle'), plays: 9 }];
-  const c = carPage({ services: [{ key: 'pd', name: 'Pandora', current: true }], answers: { mostPlayed: { items: most } } });
-  const items = (await c.ask('list', 'svc:pd')).data.items;
-  same(items.map(x => [x.id, x.group || '']), [['item:pd:liked:liked', ''], ['item:pd:playlist:st1', 'Most played'], ['lib:pd:playlists', 'Library'], ['lib:pd:genres', 'Library']], 'its Shuffle is the quick play already');
-  assert.equal(items[1].sub, 'playlist · 14×');
-  same(c.asked.find(a => a[0] === 'mostPlayed')[1], { svc: 'pd', limit: 7, unfavorited: true }, 'asked for a few more: the quick plays are dropped');
-});
-
-test('a service: its quick plays (liked, top songs, discover) aren\'t repeated under Most played', async () => {
-  const most = [{ ...fav('spotify', 'view', 'top', 'Your Top Songs'), plays: 5 }, { ...fav('spotify', 'playlist', 'p1', 'Road trip'), plays: 4 }];
-  const c = carPage({ svc: 'spotify', services: [{ key: 'spotify', name: 'Spotify', current: true }], answers: { mostPlayed: { items: most } } });
-  same((await c.ask('list', 'svc:spotify')).data.items.filter(x => x.group === 'Most played').map(x => x.id), ['item:spotify:playlist:p1']);
 });
 
 test('the radio button: starts a radio from what plays; why when it can\'t (in your language)', async () => {
