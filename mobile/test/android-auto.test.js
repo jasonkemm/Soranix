@@ -87,6 +87,20 @@ test('Recents: only the services chosen in Soranix; Soranix\'s plays first, then
   same((await off.ask('list', 'tab:recent')).data.items, [], 'Spotify not chosen: nothing of it, and not asked');
 });
 
+test('Recents: Pandora\'s own recent stations, in its order (plays in its app too), each once; its kept answer when it cannot be reached', async () => {
+  const mk = recent => {
+    const c = carPage({ svc: 'spotify', services: [{ key: 'pd', name: 'Pandora', current: false }], recent });
+    c.w.LS = { get: (k, d) => (k === 'carPandoraRecent' ? ['z'] : d), set() {} };
+    return c;
+  };
+  const c = mk([fav('pd', 'playlist', 'a', 'Abba Radio')]);
+  c.w.webCall = async (svc, fn) => (fn === 'recent' ? ['z', 'a', 'gone'] : fn === 'playlists' ? [{ id: 'a', name: 'Abba Radio' }, { id: 'z', name: 'Zed Radio' }] : []);
+  same((await c.ask('list', 'tab:recent')).data.items.map(x => x.id), ['item:pd:playlist:a', 'item:pd:playlist:z'], 'Soranix\'s play first, then Pandora\'s others; a station it no longer has is skipped');
+  const down = mk([]);
+  down.w.webCall = async (svc, fn) => { if (fn === 'recent') throw new Error('offline'); return fn === 'playlists' ? [{ id: 'z', name: 'Zed Radio' }] : []; };
+  same((await down.ask('list', 'tab:recent')).data.items.map(x => x.id), ['item:pd:playlist:z'], 'the kept list when Pandora does not answer');
+});
+
 test('Playlists: each chosen service\'s lists under its name (the playing one first), a row to all of a long one', async () => {
   const many = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + i, name: 'Mix ' + i }));
   const c = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }, { key: 'sc', name: 'SoundCloud' }, { key: 'rb', name: 'Radio' }] });

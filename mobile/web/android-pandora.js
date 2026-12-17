@@ -12,6 +12,15 @@
     try { return typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
     catch { throw new Error(`Pandora answered ${r.status}, not an API answer.`); }
   };
+  // (the web requests with headers and cookies, for Pandora's recent stations: pandora-core.js)
+  const http = async ({ url, method, headers, body }) => {
+    let r;
+    try {
+      r = await P().CapacitorHttp.request({ url, method, headers, ...(body ? { data: body } : {}), responseType: 'json', connectTimeout: 30000, readTimeout: 30000 });
+    } catch { throw new Error('Could not reach Pandora.'); }
+    const h = r.headers || {};
+    return { status: r.status, data: r.data, setCookie: h['set-cookie'] || h['Set-Cookie'] || '' };
+  };
   const toHex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
   const fromHex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
   const blowfish = async (bytes, key, encrypt) => fromHex((await P().SoranixNative.blowfish({ hex: toHex(bytes), key, encrypt })).hex);
@@ -22,7 +31,7 @@
     save: c => P().SoranixNative.keep({ name: NAME, value: JSON.stringify(c) }),
     forget: () => P().SoranixNative.forget({ name: NAME }),
   };
-  const pd = PandoraCore.create({ post, blowfish, store });
+  const pd = PandoraCore.create({ post, blowfish, store, http });
   // Pandora's links are plain http, which Android won't load in this https app: pictures go
   // over https, songs through the app's audio relay (it adds what the equalizer and
   // visualizers need to hear them; AudioRelay.java)
