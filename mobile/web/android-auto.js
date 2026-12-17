@@ -291,8 +291,12 @@
     const one = async svc => recentFirst((await libraryList(`${svc}:playlists`)).items);
     const got = await Promise.all(svcs.map(svc => within(one(svc), SEARCH_MS).catch(() => [])));
     const out = [];
-    got.forEach((rows, i) => {
+    got.forEach((list, i) => {
+      let rows = list;
       const svc = svcs[i], group = svcName(svc), label = FOLDERS[svc].find(f => f[0] === 'playlists')[1];
+      // its liked list first (Spotify doesn't list Liked Songs among your playlists, nor Pandora its Shuffle); only for a service
+      // that is connected: it has lists, or it is Spotify with a login
+      if (rows.length || (svc === 'spotify' && LS.get('token', null))) rows = [row(likedOf(svc)), ...rows];
       rows.slice(0, SHOWN).forEach(r => out.push({ ...r, group }));
       if (rows.length > SHOWN) out.push({ ...folder(`lib:${svc}:playlists`, `${t('All')} ${rows.length} ${t(label).toLowerCase()}`), group });
     });
