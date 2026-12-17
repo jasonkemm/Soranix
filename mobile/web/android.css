@@ -106,3 +106,13 @@ html.android body.skinned.sk-gen .win.lib > .title .tname, html.android body.ski
    The corner grip that resizes the player on the desktop would only leave it small beside the windows, saved as the
    zoom, until the next layout */
 html.android .maingrip { display: none !important; }
+
+/* Favorites you can see: a star on each library cover that can be one, and Now Playing's Favorite button */
+html.android #cards .ytcard { position: relative; }
+html.android .sx-star { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); color: #fff; font-size: 24px; line-height: 44px; padding: 0; z-index: 2; }
+html.android .sx-star.on, html.android #np-fav.on { color: #ffd54a; }
+html.android #np-fav { min-height: 40px; }
+
+/* a long-press on a cover is the menu, not the browser's picture menu or a drag */
+html.android #cards img, html.android .tree, html.android #grid { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; }

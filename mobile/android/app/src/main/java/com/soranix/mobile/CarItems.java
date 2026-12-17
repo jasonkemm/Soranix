@@ -57,7 +57,7 @@ final class CarItems {
         if (covers.size() >= 4) return svc.isEmpty() ? CarArt.uri(pkg, covers.subList(0, 4)) : CarArt.badgeUri(pkg, covers.subList(0, 4), svc);
         if (!covers.isEmpty()) return svc.isEmpty() ? Uri.parse(covers.get(0)) : CarArt.badgeUri(pkg, covers.subList(0, 1), svc);
         JSONObject tile = it.optJSONObject("tile");   // (none known yet: the service's name on a tile)
-        if (tile != null && !tile.optString("name").isEmpty()) return CarArt.tileUri(pkg, tile.optString("name"), tile.optString("color", "33FF33"));
+        if (tile != null && !tile.optString("name").isEmpty()) return CarArt.tileUri(pkg, tile.optString("name"), tile.optString("color", "33FF33"), svc);
         return Uri.parse("android.resource://" + pkg + "/drawable/car_soranix");   // (not the launcher icon: Android Auto can't draw an adaptive one)
     }
 

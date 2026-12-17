@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CarArt extends ContentProvider {
     static final int SIZE = 400;
     /** Change when the marks are drawn differently: the kept pictures are then made again. */
-    static final String BADGE_LOOK = "5-colour";
+    static final String BADGE_LOOK = "6-tiles";
     private static final Set<String> allowed = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     static Uri uri(String pkg, List<String> covers) {
@@ -45,9 +45,11 @@ public class CarArt extends ContentProvider {
         return b.build();
     }
 
-    static Uri tileUri(String pkg, String name, String color) {
-        return new Uri.Builder().scheme("content").authority(pkg + ".carart").path("t")
-                .appendQueryParameter("name", name).appendQueryParameter("color", color.replace("#", "")).build();
+    static Uri tileUri(String pkg, String name, String color, String svc) {
+        Uri.Builder b = new Uri.Builder().scheme("content").authority(pkg + ".carart").path("t")
+                .appendQueryParameter("name", name).appendQueryParameter("color", color.replace("#", "")).appendQueryParameter("v", BADGE_LOOK);
+        if (svc != null && !svc.isEmpty()) b.appendQueryParameter("s", svc);
+        return b.build();
     }
 
     /** A cover with its service's mark in the corner (one cover, or four as a collage): content://<app>.carart/b?u=..&s=sp */
@@ -93,9 +95,15 @@ public class CarArt extends ContentProvider {
 
     /** The service's own logo (a picture of the app's, if it has one) round in the corner; else a simple drawing of its mark. */
     static void drawBadge(Canvas c, String svc, Bitmap logo) {
-        float d = SIZE * 0.2f, m = SIZE * 0.035f, cx = SIZE - m - d / 2, cy = SIZE - m - d / 2, u = d;   // (bottom right: where Android Auto puts its own mark on a cover)
+        float d = SIZE * 0.2f, m = SIZE * 0.035f;
+        drawMark(c, svc, logo, SIZE - m - d / 2, SIZE - m - d / 2, d);   // (bottom right: where Android Auto puts its own mark on a cover)
+    }
+
+    /** The mark, d across, its centre at cx, cy. */
+    static void drawMark(Canvas c, String svc, Bitmap logo, float cx, float cy, float d) {
+        float u = d;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, d / 2 + SIZE * 0.012f, p);   // (a white rim: seen on any cover)
+        p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, d / 2 + d * 0.06f, p);   // (a white rim: seen on any cover)
         p.setColor(serviceColor(svc)); c.drawCircle(cx, cy, d / 2, p);
         if (logo != null) {
             c.save();
@@ -159,7 +167,10 @@ public class CarArt extends ContentProvider {
     }
 
     /** The tile: dark, a small Soranix icon above the service's name, both in the service's colour. */
-    static Bitmap tile(Bitmap icon, String name, int color) {
+    static Bitmap tile(Bitmap icon, String name, int color) { return tile(icon, name, color, null, null); }
+
+    /** With a service: its own mark, large, instead of the small Soranix icon. */
+    static Bitmap tile(Bitmap icon, String name, int color, String svc, Bitmap logo) {
         Bitmap out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.drawColor(0xFF111111);
@@ -167,7 +178,8 @@ public class CarArt extends ContentProvider {
         frame.setStyle(android.graphics.Paint.Style.STROKE); frame.setStrokeWidth(SIZE / 50f); frame.setColor(color);
         c.drawRoundRect(SIZE * 0.04f, SIZE * 0.04f, SIZE * 0.96f, SIZE * 0.96f, SIZE * 0.06f, SIZE * 0.06f, frame);
         int s = SIZE / 4;   // (small: a quarter of the tile)
-        if (icon != null) c.drawBitmap(icon, null, new Rect((SIZE - s) / 2, (int) (SIZE * 0.24f), (SIZE + s) / 2, (int) (SIZE * 0.24f) + s), null);
+        if (svc != null) drawMark(c, svc, logo, SIZE / 2f, SIZE * 0.36f, SIZE * 0.34f);
+        else if (icon != null) c.drawBitmap(icon, null, new Rect((SIZE - s) / 2, (int) (SIZE * 0.24f), (SIZE + s) / 2, (int) (SIZE * 0.24f) + s), null);
         android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         text.setColor(color); text.setTextAlign(android.graphics.Paint.Align.CENTER);
         text.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
@@ -218,10 +230,14 @@ public class CarArt extends ContentProvider {
         if ("/t".equals(uri.getPath())) {
             String name = String.valueOf(uri.getQueryParameter("name")), color = String.valueOf(uri.getQueryParameter("color"));
             if (name.length() > 40 || !color.matches("[0-9A-Fa-f]{6}")) throw new FileNotFoundException("not a tile");
-            File f = new File(getContext().getCacheDir(), "cartile-" + hash(java.util.Arrays.asList(name, color)) + ".png");
+            String svc = uri.getQueryParameter("s");
+            if (svc != null && !svc.matches("[a-z]{2,10}")) svc = null;
+            File f = new File(getContext().getCacheDir(), "cartile-" + hash(java.util.Arrays.asList(name, color, String.valueOf(svc), BADGE_LOOK)) + ".png");
             if (!f.exists()) {
                 Bitmap icon = BitmapFactory.decodeResource(getContext().getResources(), R.drawable.car_soranix);
-                try (FileOutputStream out = new FileOutputStream(f)) { tile(icon, name, color(color)).compress(Bitmap.CompressFormat.PNG, 90, out); }
+                int res = svc == null ? 0 : getContext().getResources().getIdentifier("badge_" + svc, "drawable", getContext().getPackageName());
+                Bitmap logo = res == 0 ? null : BitmapFactory.decodeResource(getContext().getResources(), res);
+                try (FileOutputStream out = new FileOutputStream(f)) { tile(icon, name, color(color), svc, logo).compress(Bitmap.CompressFormat.PNG, 90, out); }
                 catch (Exception e) { throw new FileNotFoundException("could not draw the tile"); }
             }
             return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);

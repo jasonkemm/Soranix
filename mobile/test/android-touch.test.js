@@ -108,6 +108,19 @@ test('long-press: half a second held opens the menu where the finger is, with a 
   assert.deepEqual(t.vibrated, [15]);
 });
 
+test('long-press: when Android\'s own comes first (its pointer events cancelled), its menu is ours: opened once, where the finger is', async () => {
+  const t = touchPage(), row = t.$('#pllist .plrow');
+  const menus = [];
+  row.addEventListener('contextmenu', e => menus.push([e.isTrusted === true, e.clientX, e.clientY]));
+  t.touch(row.children[0], 'pointerdown', 120, 340);
+  t.touch(row.children[0], 'pointercancel');   // (the browser took the touch for its own long-press)
+  t.fire(row.children[0], 'contextmenu', { isTrusted: true, clientX: 121, clientY: 341, pointerType: 'touch' });
+  assert.deepEqual(menus, [[false, 121, 341]], 'ours, not the browser\'s, once');
+  await wait(560);
+  assert.equal(menus.length, 1, 'and the half-second timer does not open a second');
+  assert.deepEqual(t.vibrated, [15]);
+});
+
 test('long-press: the tap that ends it isn\'t also a click', async () => {
   const t = touchPage(), row = t.$('#pllist .plrow');
   const clicks = [];

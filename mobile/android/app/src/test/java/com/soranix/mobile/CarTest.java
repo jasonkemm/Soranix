@@ -363,7 +363,7 @@ public class CarTest {
         assertTrue("the name, in the service's colour", named);
         assertEquals(0xFF33FF33, CarArt.color("nope"));
         CarArt p = org.robolectric.Robolectric.setupContentProvider(CarArt.class, PKG + ".carart");
-        try (android.os.ParcelFileDescriptor fd = p.openFile(CarArt.tileUri(PKG, "Plex", "#E5A00D"), "r")) { assertTrue(fd.getStatSize() > 0); }
+        try (android.os.ParcelFileDescriptor fd = p.openFile(CarArt.tileUri(PKG, "Plex", "#E5A00D", "px"), "r")) { assertTrue(fd.getStatSize() > 0); }
         try { p.openFile(Uri.parse("content://" + PKG + ".carart/t?name=x&color=zzz"), "r"); fail("a colour only"); } catch (java.io.FileNotFoundException expected) { }
     }
 
