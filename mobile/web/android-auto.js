@@ -315,6 +315,8 @@
       // that is connected: it has lists, or it is Spotify with a login
       if (rows.length || (svc === 'spotify' && LS.get('token', null))) rows = [row(likedOf(svc)), ...rows];
       rows.slice(0, SHOWN).forEach(r => out.push({ ...r, group }));
+      // (Spotify's other things you keep: the artists you follow, one tap away)
+      if (svc === 'spotify' && rows.length) out.push({ ...folder('lib:spotify:artists', 'Artists'), group });
       if (rows.length > SHOWN) out.push({ ...folder(`lib:${svc}:playlists`, `${t('All')} ${rows.length} ${t(label).toLowerCase()}`), group });
     });
     if (!out.length) out.push({ id: 'open', title: t('No playlists yet'), sub: t('Play something once and your lists show here'), noIcon: true, style: 'list' });

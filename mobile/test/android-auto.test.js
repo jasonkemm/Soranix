@@ -101,7 +101,7 @@ test('Playlists: each chosen service\'s lists under its name (the playing one fi
   const sp = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }, { key: 'spotify', name: 'Spotify' }] });
   sp.w.LS = { get: (k, d) => (k === 'token' ? { access: 'x' } : d), set() {} };
   sp.w.webCall = async () => [];
-  same((await sp.ask('list', 'tab:lists')).data.items.map(x => [x.group, x.id]), [['Spotify', 'item:spotify:liked:liked']], 'Spotify with a login and no playlists: Liked Songs (and Pandora, with none, is left out)');
+  same((await sp.ask('list', 'tab:lists')).data.items.map(x => [x.group, x.id]), [['Spotify', 'item:spotify:liked:liked'], ['Spotify', 'lib:spotify:artists']], 'Spotify with a login and no playlists: Liked Songs and its Artists (and Pandora, with none, is left out)');
   const out = carPage({ svc: 'pd', services: [{ key: 'spotify', name: 'Spotify' }] });
   out.w.LS = { get: (k, d) => d, set() {} };
   same((await out.ask('list', 'tab:lists')).data.items.map(x => x.id), ['open'], 'not signed in to Spotify: nothing of it');
