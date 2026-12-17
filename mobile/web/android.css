@@ -104,8 +104,11 @@ html.android body.skinned.sk-gen .win.lib > .title .tname, html.android body.ski
 
 /* Favorites you can see: a star on each library cover that can be one, and Now Playing's Favorite button */
 html.android #cards .ytcard { position: relative; }
-html.android .sx-star { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 50%;
-  background: rgba(0, 0, 0, .55); color: #fff; font-size: 24px; line-height: 44px; padding: 0; z-index: 2; }
+/* (no circle: just the star, with a shadow so it reads on any cover; the 44px square is the touch target) */
+html.android .sx-star { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; border: 0; background: none;
+  color: rgba(255, 255, 255, .92); font-size: 26px; line-height: 44px; padding: 0; z-index: 2;
+  text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .7); -webkit-tap-highlight-color: transparent; }
+html.android .sx-star:active { transform: scale(.85); }
 html.android .sx-star.on, html.android #np-fav.on { color: #ffd54a; }
 html.android #np-fav { min-height: 40px; }
 
