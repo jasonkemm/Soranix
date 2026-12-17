@@ -1384,7 +1384,7 @@ function renderTree() {
   const nodes = filteredNodes() || [
     ...sxTreeNodes(),
     ['grp', 'Find music'], ['search', 'Search Spotify'], ['discover', 'Discover new music'], ['pdiscover', 'Discover podcasts'],
-    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'],
+    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recents', 'Recents'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'],
     ['grp', 'Playlists' + (S.playlists.length ? ` (${S.playlists.length})` : '')],
     ...pinFirst(S.playlists).map(p => ['pl:' + p.id, pinLabel(p), 1]),
     ['plrefresh', playlistsStatus(), 1],
@@ -1516,6 +1516,27 @@ async function openLiked() {
   const v = L.view;
   if (v?.node === 'liked' && v.rows.length) DB.set('liked1', { at: Date.now(), rows: v.rows, next: v.next || null });
 }
+/* Recents, as in Spotify's own apps: the playlists, albums and artists you played lately, each once
+   as a cover (not the songs: that's Recently Played). Built from Spotify's play history (its last
+   50 plays), so a playlist you played from anywhere shows. */
+async function openRecents() {
+  setView({ node: 'recents', kind: 'cards', title: 'Recents', sub: 'Playlists, albums and artists you played lately', rows: [], loading: true });
+  const view = L.view;
+  try {
+    const keys = new Map();   // 'playlist:id' -> how to get it, in play order
+    for (const x of (await api('/me/player/recently-played?limit=50')).items || []) {
+      const c = x.context, id = String(c?.uri || '').split(':').pop(), a = x.track?.album;
+      if (c?.type === 'playlist') keys.has('playlist:' + id) || keys.set('playlist:' + id, async () => plById(id) || mapPlaylist(await api(`/playlists/${id}?fields=id,uri,name,snapshot_id,owner(id,display_name),images`)));
+      else if (c?.type === 'artist') keys.has('artist:' + id) || keys.set('artist:' + id, async () => mapArtist(await api('/artists/' + id)));
+      else if (a?.id && (!c || c.type === 'album')) keys.has('album:' + a.id) || keys.set('album:' + a.id, async () => { const r = mapAlbum(a); return r && { ...r, imgLarge: r.imgMid }; });
+    }
+    const got = await Promise.all([...keys.values()].slice(0, 30).map(f => f().catch(() => null)));
+    view.rows = got.filter(Boolean).map(r => (r.type === 'artist' ? { ...r, imgLarge: r.img } : r));
+    if (!view.rows.length) view.empty = 'Nothing played lately.';
+  } catch (e) { view.rows = []; view.empty = 'Error: ' + e.message; }
+  view.loading = false;
+  if (L.view === view) renderView();
+}
 async function loadMore() {
   if (L.view?.onMore) return L.view.onMore();   // YouTube Music's Discover: more of the selected section
   const v = L.view; if (!v?.next) return;
@@ -1541,6 +1562,7 @@ async function openNode(id) {
     return setView({ node: id, kind: 'track', title: 'Search Spotify', sub: 'Type in the box above and press Enter.', rows: [], empty: 'Search for any song, artist, album or playlist.' });
   }
   if (id === 'liked') return openLiked();
+  if (id === 'recents') return openRecents();
   if (id === 'recent') return loadPaged({ node: id, kind: 'track', title: 'Recently Played' }, '/me/player/recently-played?limit=50', it => mapTrack(it.track));
   if (id === 'savedalbums') return loadPaged({ node: id, kind: 'album', title: 'Saved Albums' }, '/me/albums?limit=50', it => { const a = mapAlbum(it.album); if (a && it.added_at) a.added = it.added_at; return a; });
   if (id.startsWith('toptracks')) return openTop('tracks', id.split(':')[1] || 'medium_term');
