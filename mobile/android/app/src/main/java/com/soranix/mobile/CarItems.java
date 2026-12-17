@@ -11,6 +11,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -48,13 +49,13 @@ final class CarItems {
 
     /** The cover: its own (https), its songs' four as a collage, the first of fewer; or Soranix's icon. */
     static Uri icon(JSONObject it, String pkg) {
-        String img = it.optString("img");
-        if (img.startsWith("https://")) return Uri.parse(img);
+        String img = it.optString("img"), svc = it.optString("svc");   // (svc: the service's mark goes in the cover's corner, not its name in the text)
+        if (img.startsWith("https://")) return svc.isEmpty() ? Uri.parse(img) : CarArt.badgeUri(pkg, Collections.singletonList(img), svc);
         JSONArray c = it.optJSONArray("covers");
         List<String> covers = new ArrayList<>();
         if (c != null) for (int i = 0; i < c.length(); i++) if (c.optString(i).startsWith("https://")) covers.add(c.optString(i));
-        if (covers.size() >= 4) return CarArt.uri(pkg, covers.subList(0, 4));
-        if (!covers.isEmpty()) return Uri.parse(covers.get(0));
+        if (covers.size() >= 4) return svc.isEmpty() ? CarArt.uri(pkg, covers.subList(0, 4)) : CarArt.badgeUri(pkg, covers.subList(0, 4), svc);
+        if (!covers.isEmpty()) return svc.isEmpty() ? Uri.parse(covers.get(0)) : CarArt.badgeUri(pkg, covers.subList(0, 1), svc);
         JSONObject tile = it.optJSONObject("tile");   // (none known yet: the service's name on a tile)
         if (tile != null && !tile.optString("name").isEmpty()) return CarArt.tileUri(pkg, tile.optString("name"), tile.optString("color", "33FF33"));
         return Uri.parse("android.resource://" + pkg + "/drawable/car_soranix");   // (not the launcher icon: Android Auto can't draw an adaptive one)

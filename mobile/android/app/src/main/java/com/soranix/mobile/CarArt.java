@@ -6,6 +6,9 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -43,6 +46,106 @@ public class CarArt extends ContentProvider {
     static Uri tileUri(String pkg, String name, String color) {
         return new Uri.Builder().scheme("content").authority(pkg + ".carart").path("t")
                 .appendQueryParameter("name", name).appendQueryParameter("color", color.replace("#", "")).build();
+    }
+
+    /** A cover with its service's mark in the corner (one cover, or four as a collage): content://<app>.carart/b?u=..&s=sp */
+    static Uri badgeUri(String pkg, List<String> covers, String svc) {
+        Uri.Builder b = new Uri.Builder().scheme("content").authority(pkg + ".carart").path("b").appendQueryParameter("s", svc);
+        for (String c : covers) { allowed.add(c); b.appendQueryParameter("u", c); }
+        return b.build();
+    }
+
+    static boolean allowedBadge(List<String> covers, String svc) {
+        if ((covers.size() != 1 && covers.size() != 4) || svc == null || !svc.matches("[a-z]{2,10}")) return false;
+        for (String c : covers) if (!c.startsWith("https://") || !allowed.contains(c)) return false;
+        return true;
+    }
+
+    /** The cover(s) at SIZE, one or four, with the service's mark in the bottom left corner. */
+    static Bitmap badged(List<Bitmap> parts, String svc) {
+        Bitmap out;
+        if (parts.size() == 1 && parts.get(0) != null) {
+            Bitmap p = parts.get(0);
+            out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
+            int side = Math.min(p.getWidth(), p.getHeight());
+            new Canvas(out).drawBitmap(p, new Rect((p.getWidth() - side) / 2, (p.getHeight() - side) / 2, (p.getWidth() + side) / 2, (p.getHeight() + side) / 2), new Rect(0, 0, SIZE, SIZE), null);
+        } else out = collage(parts);
+        drawBadge(new Canvas(out), svc);
+        return out;
+    }
+
+    // (the services' own colours; a simple drawing of each one's mark, white or dark on its colour)
+    private static int serviceColor(String svc) {
+        switch (svc) {
+            case "spotify": case "sp": return 0xFF1DB954;
+            case "ytm": return 0xFFFF0033;
+            case "pd": return 0xFF3668FF;
+            case "sc": return 0xFFFF5500;
+            case "px": return 0xFFE5A00D;
+            case "nd": return 0xFFB07CFF;
+            case "rb": return 0xFF2EE6A8;
+            case "ti": return 0xFF14D8CC;
+            default: return 0xFF4CC9F0;
+        }
+    }
+
+    static void drawBadge(Canvas c, String svc) {
+        float d = SIZE * 0.28f, m = SIZE * 0.035f, cx = m + d / 2, cy = SIZE - m - d / 2, u = d;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, d / 2 + SIZE * 0.012f, p);   // (a white rim: seen on any cover)
+        p.setColor(serviceColor(svc)); c.drawCircle(cx, cy, d / 2, p);
+        float x0 = cx - d / 2, y0 = cy - d / 2;
+        Paint w = new Paint(Paint.ANTI_ALIAS_FLAG); w.setColor(0xFFFFFFFF);
+        Paint k = new Paint(Paint.ANTI_ALIAS_FLAG); k.setColor(0xFF111111);
+        w.setStyle(Paint.Style.STROKE); k.setStyle(Paint.Style.STROKE); w.setStrokeCap(Paint.Cap.ROUND); k.setStrokeCap(Paint.Cap.ROUND);
+        switch (svc) {
+            case "spotify": case "sp": {   // three arcs
+                float[] y = {0.34f, 0.50f, 0.65f}, wd = {0.085f, 0.07f, 0.055f}, half = {0.30f, 0.25f, 0.20f};
+                for (int i = 0; i < 3; i++) {
+                    k.setStrokeWidth(wd[i] * u);
+                    Path a = new Path(); a.moveTo(x0 + (0.5f - half[i]) * u, y0 + (y[i] + 0.03f) * u);
+                    a.quadTo(x0 + 0.5f * u, y0 + (y[i] - 0.07f) * u, x0 + (0.5f + half[i]) * u, y0 + (y[i] + 0.03f) * u);
+                    c.drawPath(a, k);
+                }
+                break;
+            }
+            case "ytm": {   // a ring with a triangle
+                w.setStrokeWidth(0.07f * u); c.drawCircle(cx, cy, 0.30f * u, w);
+                w.setStyle(Paint.Style.FILL);
+                Path t = new Path(); t.moveTo(x0 + 0.42f * u, y0 + 0.36f * u); t.lineTo(x0 + 0.42f * u, y0 + 0.64f * u); t.lineTo(x0 + 0.66f * u, y0 + 0.5f * u); t.close();
+                c.drawPath(t, w);
+                break;
+            }
+            case "sc": {   // a cloud
+                w.setStyle(Paint.Style.FILL);
+                c.drawCircle(x0 + 0.36f * u, y0 + 0.60f * u, 0.12f * u, w); c.drawCircle(x0 + 0.54f * u, y0 + 0.50f * u, 0.16f * u, w); c.drawCircle(x0 + 0.68f * u, y0 + 0.60f * u, 0.11f * u, w);
+                c.drawRect(x0 + 0.30f * u, y0 + 0.58f * u, x0 + 0.72f * u, y0 + 0.71f * u, w);
+                break;
+            }
+            case "px": {   // Plex's chevron
+                k.setStyle(Paint.Style.FILL);
+                Path a = new Path(); a.moveTo(x0 + 0.34f * u, y0 + 0.24f * u); a.lineTo(x0 + 0.50f * u, y0 + 0.24f * u); a.lineTo(x0 + 0.70f * u, y0 + 0.5f * u); a.lineTo(x0 + 0.50f * u, y0 + 0.76f * u); a.lineTo(x0 + 0.34f * u, y0 + 0.76f * u); a.lineTo(x0 + 0.54f * u, y0 + 0.5f * u); a.close();
+                c.drawPath(a, k);
+                break;
+            }
+            case "rb": {   // a dot with two waves each side
+                k.setStrokeWidth(0.06f * u);
+                k.setStyle(Paint.Style.FILL); c.drawCircle(cx, cy, 0.07f * u, k); k.setStyle(Paint.Style.STROKE);
+                for (float r : new float[]{0.17f, 0.29f}) {
+                    c.drawArc(new RectF(cx - r * u, cy - r * u, cx + r * u, cy + r * u), -40, 80, false, k);
+                    c.drawArc(new RectF(cx - r * u, cy - r * u, cx + r * u, cy + r * u), 140, 80, false, k);
+                }
+                break;
+            }
+            default: {   // Pandora's P, Navidrome's N, TuneIn's T, the rest: their first letter
+                String letter = svc.equals("pd") ? "P" : svc.equals("nd") ? "N" : svc.equals("ti") ? "T" : "♪";
+                Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+                t.setColor(svc.equals("ti") ? 0xFF111111 : 0xFFFFFFFF); t.setTextAlign(Paint.Align.CENTER);
+                t.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD));
+                t.setTextSize(0.66f * u);
+                c.drawText(letter, cx, cy - (t.ascent() + t.descent()) / 2, t);
+            }
+        }
     }
 
     /** The tile: dark, a small Soranix icon above the service's name, both in the service's colour. */
@@ -110,6 +213,18 @@ public class CarArt extends ContentProvider {
                 Bitmap icon = BitmapFactory.decodeResource(getContext().getResources(), R.drawable.car_soranix);
                 try (FileOutputStream out = new FileOutputStream(f)) { tile(icon, name, color(color)).compress(Bitmap.CompressFormat.PNG, 90, out); }
                 catch (Exception e) { throw new FileNotFoundException("could not draw the tile"); }
+            }
+            return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        if ("/b".equals(uri.getPath())) {
+            List<String> covers = uri.getQueryParameters("u"); String svc = uri.getQueryParameter("s");
+            if (!allowedBadge(covers, svc)) throw new FileNotFoundException("not a cover the car was given");
+            File f = new File(getContext().getCacheDir(), "carbadge-" + hash(java.util.Arrays.asList(String.join("\n", covers), svc)) + ".png");
+            if (!f.exists()) {
+                java.util.ArrayList<Bitmap> parts = new java.util.ArrayList<>();
+                for (String u : covers) parts.add(fetch.get(u));
+                try (FileOutputStream out = new FileOutputStream(f)) { badged(parts, svc).compress(Bitmap.CompressFormat.PNG, 90, out); }
+                catch (Exception e) { throw new FileNotFoundException("could not draw the cover"); }
             }
             return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
         }
