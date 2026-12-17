@@ -95,8 +95,16 @@ test('Playlists: each chosen service\'s lists under its name (the playing one fi
   const r = (await c.ask('list', 'tab:lists')).data;
     assert.equal(r.style, 'grid');
   same([...new Set(r.items.map(x => x.group))], ['Pandora', 'SoundCloud'], 'the playing one first; Radio has no playlists and is not chosen as one');
-  same(r.items.filter(x => x.group === 'SoundCloud').slice(-1)[0], { id: 'lib:sc:playlists', title: 'All 15 playlists', sub: '', browsable: true, noIcon: true, style: 'list', group: 'SoundCloud' });
+  same(r.items.filter(x => x.group === 'SoundCloud').slice(-1)[0], { id: 'lib:sc:playlists', title: 'All 16 playlists', sub: '', browsable: true, noIcon: true, style: 'list', group: 'SoundCloud' });
   assert.equal(r.items.filter(x => x.group === 'SoundCloud').length, 13);
+  same(r.items.filter(x => x.group === 'SoundCloud')[0].id, 'item:sc:liked:liked', 'its liked list first');
+  const sp = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }, { key: 'spotify', name: 'Spotify' }] });
+  sp.w.LS = { get: (k, d) => (k === 'token' ? { access: 'x' } : d), set() {} };
+  sp.w.webCall = async () => [];
+  same((await sp.ask('list', 'tab:lists')).data.items.map(x => [x.group, x.id]), [['Spotify', 'item:spotify:liked:liked']], 'Spotify with a login and no playlists: Liked Songs (and Pandora, with none, is left out)');
+  const out = carPage({ svc: 'pd', services: [{ key: 'spotify', name: 'Spotify' }] });
+  out.w.LS = { get: (k, d) => d, set() {} };
+  same((await out.ask('list', 'tab:lists')).data.items.map(x => x.id), ['open'], 'not signed in to Spotify: nothing of it');
   const none = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }] });
   none.w.LS = c.w.LS;
   none.w.webCall = async () => [];
