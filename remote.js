@@ -185,6 +185,8 @@
     if (it.kind === 'view' && it.id === 'top') return ((await api('/me/top/tracks?limit=50&time_range=medium_term')).items || []).map(t => mapTrack(t)).filter(Boolean);
     if (it.kind === 'view' && it.id === 'discover') return ((await DB.get('discoverMix'))?.rows || []).slice();
     if (it.kind === 'album') return tracksOf({ type: 'album', id: it.id, name: it.name, uri: 'spotify:album:' + it.id });
+    // an artist you follow: their songs, as a search for the artist finds them (Spotify limits what an app may read of an artist's page)
+    if (it.kind === 'artist') return (((await api(`/search?q=${encodeURIComponent(`artist:"${String(it.name || '').replace(/"/g, '')}"`)}&type=track&limit=10`)).tracks?.items) || []).map(x => mapTrack(x)).filter(Boolean);
     return tracksOf({ type: 'playlist', id: it.id, ...(plById(it.id) || {}) });
   }
   function shuffled(rows) {

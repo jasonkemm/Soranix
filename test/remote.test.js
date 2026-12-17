@@ -429,6 +429,18 @@ test('in the page: Spotify\'s top songs and Discover\'s mix play as lists', asyn
   same(did.map(x => x[1]), [['t1', 't2'], ['d1']]);
 });
 
+test('in the page: an artist you follow plays their songs (a search for the artist)', async () => {
+  const asked = [];
+  const { w, did } = inPage({
+    YT: { on: false }, S: { now: [], plCur: 0, deviceId: 'dev' },
+    api: async url => { asked.push(url); return { tracks: { items: [{ id: 't1' }, { id: 't2' }] } }; },
+    mapTrack: t => ({ id: t.id }),
+  });
+  await w.remoteCommand('play_item', { item: { svc: 'spotify', kind: 'artist', id: 'a1', name: 'Cody "CJ" Johnson' } });
+  same(asked, ['/search?q=artist%3A%22Cody%20CJ%20Johnson%22&type=track&limit=10']);
+  same(did.map(x => x[1]), [['t1', 't2']]);
+});
+
 test('in the page: "Search <service>" from the car plays the songs that service finds (Spotify, and the others by their own search)', async () => {
   const asked = [];
   const sp = inPage({

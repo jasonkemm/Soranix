@@ -1280,7 +1280,7 @@ function renderTree() {
   const nodes = filteredNodes() || [
     ...sxTreeNodes(),
     ['grp', 'Find music'], ['search', 'Search Spotify'], ['discover', 'Discover new music'], ['pdiscover', 'Discover podcasts'],
-    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recents', 'Recents'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'],
+    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recents', 'Recents'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'], ['followedartists', 'Artists'],
     ['grp', 'Playlists' + (S.playlists.length ? ` (${S.playlists.length})` : '')],
     ...pinFirst(S.playlists).map(p => ['pl:' + p.id, pinLabel(p), 1]),
     ['plrefresh', playlistsStatus(), 1],
@@ -1459,6 +1459,8 @@ async function openNode(id) {
   if (id === 'liked') return openLiked();
   if (id === 'recents') return openRecents();
   if (id === 'recent') return loadPaged({ node: id, kind: 'track', title: 'Recently Played' }, '/me/player/recently-played?limit=50', it => mapTrack(it.track));
+  // the artists you follow (Spotify's own "Artists" in Your Library), as covers: a tap opens the artist
+  if (id === 'followedartists') return loadPaged({ node: id, kind: 'cards', title: 'Artists', sub: 'Artists you follow', empty: 'You follow no artists yet.', canMore() { return !!this.next; } }, '/me/following?type=artist&limit=50', a => a && { ...mapArtist(a), imgLarge: a.images?.[0]?.url }, j => j.artists || { items: [] });
   if (id === 'savedalbums') return loadPaged({ node: id, kind: 'album', title: 'Saved Albums' }, '/me/albums?limit=50', it => mapAlbum(it.album));
   if (id.startsWith('toptracks')) return openTop('tracks', id.split(':')[1] || 'medium_term');
   if (id.startsWith('topartists')) return openTop('artists', id.split(':')[1] || 'medium_term');

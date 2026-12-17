@@ -32,7 +32,7 @@
   const folder = (id, title, sub = '') => ({ id, title: t(title), sub, browsable: true, noIcon: true, style: 'list' });
   const MAX = 100;   // (Android Auto shows long lists poorly: the first 100)
   const FOLDERS = {
-    spotify: [['playlists', 'Playlists'], ['albums', 'Saved albums'], ['new', 'New releases']],
+    spotify: [['playlists', 'Playlists'], ['artists', 'Artists'], ['albums', 'Saved albums'], ['new', 'New releases']],
     pd: [['playlists', 'Stations'], ['genres', 'Your genres']],
     ti: [['stations', 'Favorite stations'], ['browse', 'Browse TuneIn']],
     rb: [['stations', 'Favorite stations']],
@@ -137,6 +137,23 @@
       } else albums = LS.get('carSpotifyAlbums', null);
       if (!albums) return { items: [{ id: 'open', title: t('Play something from Spotify once'), sub: t('Then your saved albums show here'), noIcon: true, style: 'list' }] };
       return { style: 'grid', items: albums.slice(0, MAX).map(a => row(item({ svc, kind: 'album', ...a }), true)) };
+    }
+    if (what === 'artists') {
+      // the artists you follow (asked of Spotify while it plays, and kept for when another service does): a tap plays their songs
+      let artists;
+      if (current() === 'spotify') {
+        artists = [];
+        let url = '/me/following?type=artist&limit=50';
+        for (let n = 0; url && n < 4; n++) {   // (50 at a time)
+          const j = (await api(url)).artists || {};
+          artists.push(...(j.items || []).filter(Boolean).map(a => ({ id: a.id, name: a.name, img: spImg(a) })));
+          url = j.next;
+        }
+        LS.set('carSpotifyArtists', artists);
+      } else artists = LS.get('carSpotifyArtists', null);
+      if (!artists) return { items: [{ id: 'open', title: t('Play something from Spotify once'), sub: t('Then your artists show here'), noIcon: true, style: 'list' }] };
+      if (!artists.length) return { items: [{ id: 'open', title: t('You follow no artists yet'), sub: t('Follow one in Spotify and it shows here'), noIcon: true, style: 'list' }] };
+      return { style: 'grid', items: artists.slice(0, MAX).map(a => row(item({ svc, kind: 'artist', ...a }), true)) };
     }
     if (svc === 'spotify' && (what === 'recent' || what === 'new')) {
       const list = await spotifyKept(what === 'recent' ? 'carSpotifyRecent' : 'carSpotifyNew', what === 'recent' ? spotifyRecent : spotifyNew, what === 'new' ? 864e5 : 0);

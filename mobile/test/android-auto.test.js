@@ -322,7 +322,30 @@ test('Spotify in the car: your top songs and Discover\'s mix, then playlists, al
   const { c } = spotifyPage();
   same((await c.ask('list', 'svc:spotify')).data.items.map(x => [x.id, x.title, x.browsable || false]), [
     ['item:spotify:liked:liked', 'Liked Songs', false], ['item:spotify:view:top', 'Your Top Songs', false], ['item:spotify:view:discover', 'Discover mix', false],
-    ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
+    ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:artists', 'Artists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
+});
+
+test('Artists: the ones you follow, as covers (every page of 50), kept for when another service plays; a tap plays their songs', async () => {
+  const { c, store } = spotifyPage();
+  const pages = [];
+  c.w.api = async url => {
+    pages.push(url);
+    return url.includes('after=') ? { artists: { items: [{ id: 'a3', name: 'Cody Johnson', images: [] }], next: null } }
+      : { artists: { items: [{ id: 'a1', name: 'Kansas', images: [{ url: 'https://k.jpg' }] }, { id: 'a2', name: 'Boston', images: [] }, null], next: '/me/following?type=artist&limit=50&after=a2' } };
+  };
+  const r = (await c.ask('list', 'lib:spotify:artists')).data;
+  assert.equal(r.style, 'grid');
+  same(r.items.map(x => [x.id, x.title, x.sub, x.img]), [['item:spotify:artist:a1', 'Kansas', 'Artist', 'https://k.jpg'], ['item:spotify:artist:a2', 'Boston', 'Artist', ''], ['item:spotify:artist:a3', 'Cody Johnson', 'Artist', '']]);
+  assert.equal(pages.length, 2, 'both pages');
+  assert.equal(store.carSpotifyArtists.length, 3, 'kept');
+  const other = spotifyPage('pd');
+  same((await other.c.ask('list', 'lib:spotify:artists')).data.items.map(x => x.id), ['open'], 'nothing kept yet: says so');
+  other.store.carSpotifyArtists = store.carSpotifyArtists;
+  assert.equal((await other.c.ask('list', 'lib:spotify:artists', 2)).data.items.length, 3);
+  assert.equal(other.asked.length, 0, 'Spotify not asked while another service plays');
+  const none = spotifyPage();
+  none.c.w.api = async () => ({ artists: { items: [], next: null } });
+  same((await none.c.ask('list', 'lib:spotify:artists')).data.items.map(x => x.id), ['open'], 'none followed: says so');
 });
 
 test('Jump back in: the albums and playlists your recent songs came from, newest first, each once', async () => {
