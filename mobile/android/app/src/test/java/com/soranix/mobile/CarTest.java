@@ -382,14 +382,16 @@ public class CarTest {
     @Test public void theMarkIsDrawnOnTheCoversCornerAndOnlyGivenCoversAreFetched() throws Exception {
         Bitmap red = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888); red.eraseColor(Color.RED);
         for (String svc : new String[]{"spotify", "ytm", "pd", "sc", "px", "nd", "rb", "ti", "lf"}) {
-            Bitmap out = CarArt.badged(Arrays.asList(red), svc);
+            Bitmap out = CarArt.badged(Arrays.asList(red), svc, null);
             assertEquals(CarArt.SIZE, out.getWidth());
-            assertEquals(svc + ": the cover elsewhere", Color.RED, out.getPixel(CarArt.SIZE - 20, 20));
-            assertEquals(svc + ": a white rim round the mark", Color.WHITE, out.getPixel(70, 272));
-            assertNotEquals(svc + ": the mark is not the cover", Color.RED, out.getPixel(70, 330 - 40));
+            assertEquals(svc + ": the cover elsewhere", Color.RED, out.getPixel(20, 20));
+            assertEquals(svc + ": a white rim round the mark", Color.WHITE, out.getPixel(346, 304));
+            assertNotEquals(svc + ": the mark is not the cover", Color.RED, out.getPixel(346, 338));
         }
-        Bitmap sp = CarArt.badged(Arrays.asList(red), "spotify");
-        assertEquals("Spotify's green", 0xFF1DB954, sp.getPixel(70, 285));
+        Bitmap sp = CarArt.badged(Arrays.asList(red), "spotify", null);
+        assertEquals("Spotify's green", 0xFF1DB954, sp.getPixel(346, 316));
+        Bitmap blue = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888); blue.eraseColor(Color.BLUE);
+        assertEquals("the service's own logo, when it has one, fills the mark", Color.BLUE, CarArt.badged(Arrays.asList(red), "pd", blue).getPixel(346, 346));
         assertFalse("not given", CarArt.allowedBadge(Arrays.asList("https://z/1"), "spotify"));
         CarArt.badgeUri(PKG, Arrays.asList("https://z/1"), "spotify");
         assertTrue(CarArt.allowedBadge(Arrays.asList("https://z/1"), "spotify"));
@@ -401,6 +403,16 @@ public class CarTest {
         try (android.os.ParcelFileDescriptor fd = p.openFile(CarArt.badgeUri(PKG, Arrays.asList("https://z/1"), "spotify"), "r")) { assertTrue(fd.getStatSize() > 0); }
         finally { CarArt.fetch = real; }
         try { p.openFile(Uri.parse("content://" + PKG + ".carart/b?u=https://evil/x&s=sp"), "r"); fail("refused"); } catch (java.io.FileNotFoundException expected) { }
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void everyServiceWithALogoFileHasItLoadable() {
+        android.content.Context cx = org.robolectric.RuntimeEnvironment.getApplication();
+        for (String svc : new String[]{"pd", "ti"}) {   // (the others are drawn in their colours: the files we had were grey)
+            int res = cx.getResources().getIdentifier("badge_" + svc, "drawable", cx.getPackageName());
+            assertTrue(svc + ": its logo file is in the app", res != 0);
+            assertNotNull(svc + ": and it reads", android.graphics.BitmapFactory.decodeResource(cx.getResources(), res));
+        }
     }
 
     @Test public void onlyCoversTheCarWasGivenAreFetched() throws Exception {

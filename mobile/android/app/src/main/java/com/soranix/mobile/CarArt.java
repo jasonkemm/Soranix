@@ -35,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class CarArt extends ContentProvider {
     static final int SIZE = 400;
+    /** Change when the marks are drawn differently: the kept pictures are then made again. */
+    static final String BADGE_LOOK = "5-colour";
     private static final Set<String> allowed = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     static Uri uri(String pkg, List<String> covers) {
@@ -50,7 +52,7 @@ public class CarArt extends ContentProvider {
 
     /** A cover with its service's mark in the corner (one cover, or four as a collage): content://<app>.carart/b?u=..&s=sp */
     static Uri badgeUri(String pkg, List<String> covers, String svc) {
-        Uri.Builder b = new Uri.Builder().scheme("content").authority(pkg + ".carart").path("b").appendQueryParameter("s", svc);
+        Uri.Builder b = new Uri.Builder().scheme("content").authority(pkg + ".carart").path("b").appendQueryParameter("s", svc).appendQueryParameter("v", BADGE_LOOK);   // (v: a new look is a new address: the car keeps pictures by address)
         for (String c : covers) { allowed.add(c); b.appendQueryParameter("u", c); }
         return b.build();
     }
@@ -61,8 +63,8 @@ public class CarArt extends ContentProvider {
         return true;
     }
 
-    /** The cover(s) at SIZE, one or four, with the service's mark in the bottom left corner. */
-    static Bitmap badged(List<Bitmap> parts, String svc) {
+    /** The cover(s) at SIZE, one or four, with the service's mark in the bottom right corner. */
+    static Bitmap badged(List<Bitmap> parts, String svc, Bitmap logo) {
         Bitmap out;
         if (parts.size() == 1 && parts.get(0) != null) {
             Bitmap p = parts.get(0);
@@ -70,7 +72,7 @@ public class CarArt extends ContentProvider {
             int side = Math.min(p.getWidth(), p.getHeight());
             new Canvas(out).drawBitmap(p, new Rect((p.getWidth() - side) / 2, (p.getHeight() - side) / 2, (p.getWidth() + side) / 2, (p.getHeight() + side) / 2), new Rect(0, 0, SIZE, SIZE), null);
         } else out = collage(parts);
-        drawBadge(new Canvas(out), svc);
+        drawBadge(new Canvas(out), svc, logo);
         return out;
     }
 
@@ -89,11 +91,19 @@ public class CarArt extends ContentProvider {
         }
     }
 
-    static void drawBadge(Canvas c, String svc) {
-        float d = SIZE * 0.28f, m = SIZE * 0.035f, cx = m + d / 2, cy = SIZE - m - d / 2, u = d;
+    /** The service's own logo (a picture of the app's, if it has one) round in the corner; else a simple drawing of its mark. */
+    static void drawBadge(Canvas c, String svc, Bitmap logo) {
+        float d = SIZE * 0.2f, m = SIZE * 0.035f, cx = SIZE - m - d / 2, cy = SIZE - m - d / 2, u = d;   // (bottom right: where Android Auto puts its own mark on a cover)
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, d / 2 + SIZE * 0.012f, p);   // (a white rim: seen on any cover)
         p.setColor(serviceColor(svc)); c.drawCircle(cx, cy, d / 2, p);
+        if (logo != null) {
+            c.save();
+            Path round = new Path(); round.addCircle(cx, cy, d / 2, Path.Direction.CW); c.clipPath(round);
+            c.drawBitmap(logo, null, new RectF(cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+            c.restore();
+            return;
+        }
         float x0 = cx - d / 2, y0 = cy - d / 2;
         Paint w = new Paint(Paint.ANTI_ALIAS_FLAG); w.setColor(0xFFFFFFFF);
         Paint k = new Paint(Paint.ANTI_ALIAS_FLAG); k.setColor(0xFF111111);
@@ -219,11 +229,13 @@ public class CarArt extends ContentProvider {
         if ("/b".equals(uri.getPath())) {
             List<String> covers = uri.getQueryParameters("u"); String svc = uri.getQueryParameter("s");
             if (!allowedBadge(covers, svc)) throw new FileNotFoundException("not a cover the car was given");
-            File f = new File(getContext().getCacheDir(), "carbadge-" + hash(java.util.Arrays.asList(String.join("\n", covers), svc)) + ".png");
+            File f = new File(getContext().getCacheDir(), "carbadge-" + hash(java.util.Arrays.asList(String.join("\n", covers), svc, BADGE_LOOK)) + ".png");   // (a new look: a new file)
             if (!f.exists()) {
                 java.util.ArrayList<Bitmap> parts = new java.util.ArrayList<>();
                 for (String u : covers) parts.add(fetch.get(u));
-                try (FileOutputStream out = new FileOutputStream(f)) { badged(parts, svc).compress(Bitmap.CompressFormat.PNG, 90, out); }
+                int res = getContext().getResources().getIdentifier("badge_" + svc, "drawable", getContext().getPackageName());
+                Bitmap logo = res == 0 ? null : BitmapFactory.decodeResource(getContext().getResources(), res);
+                try (FileOutputStream out = new FileOutputStream(f)) { badged(parts, svc, logo).compress(Bitmap.CompressFormat.PNG, 90, out); }
                 catch (Exception e) { throw new FileNotFoundException("could not draw the cover"); }
             }
             return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
