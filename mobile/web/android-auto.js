@@ -295,6 +295,7 @@
     const on = new Set((await cmd('services')).services.map(x => x.key));   // (only the services you chose in Soranix)
     const mine = (await cmd('recent')).items.filter(x => on.has(x.svc) && !(x.kind === 'view' && /^search:/.test(x.id)));   // (a search you ran is not something to go back to)
     const spot = on.has('spotify') ? await spotifyKept('carSpotifyRecent', spotifyRecent).catch(() => null) : null;
+    mine.forEach(x => seen.set(x.key, x));   // (so the app's Recents can find them too)
     const have = new Set(mine.map(x => x.key));
     const extra = (spot || []).map(x => item({ svc: 'spotify', ...x })).filter(x => !have.has(x.key));
     return { style: 'grid', items: [...mine.map(row), ...extra.map(x => row(x, true))].slice(0, MAX) };
