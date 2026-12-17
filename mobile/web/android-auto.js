@@ -75,10 +75,18 @@
   const spImg = x => x?.images?.[0]?.url || '';
   // (Soranix asks Spotify nothing while another service plays: the library's saved copies then)
   async function playlistsOf(svc) {
-    if (svc === 'spotify' && current() !== 'spotify') return (LS.get('playlistsCache', []) || []).filter(Boolean)
-      .map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: p.owner || '', img: p.imgLarge || p.img || '' }));
-    if (svc === 'spotify') return ((await api('/me/playlists?limit=50')).items || []).filter(Boolean)
-      .map(p => item({ svc, kind: 'playlist', id: p.id, name: p.name, sub: p.owner?.display_name || '', img: spImg(p) }));
+    if (svc === 'spotify') {
+      // the library's own list: all of them, in Spotify's order, kept in step and saved (not just the first page)
+      const saved = (pageS()?.playlists?.length ? pageS().playlists : LS.get('playlistsCache', []) || []).filter(Boolean);
+      if (saved.length || current() !== 'spotify') return saved.map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: p.owner || '', img: p.imgLarge || p.img || '' }));
+      const all = [];
+      for (let off = 0; off < 400; off += 50) {   // (Spotify's pages of 50)
+        const j = await api(`/me/playlists?limit=50&offset=${off}`);
+        all.push(...(j.items || []).filter(Boolean));
+        if (!j.next) break;
+      }
+      return all.map(p => item({ svc, kind: 'playlist', id: p.id, name: p.name, sub: p.owner?.display_name || '', img: spImg(p) }));
+    }
     // (YouTube Music's lists come through its hidden page, there only while it plays: its saved copy otherwise)
     let list = svc === 'ytm' && current() !== 'ytm' ? (await DB.get('ytm:playlists'))?.v || [] : await webCall(svc, 'playlists');
     if (svc === 'pd') {
@@ -176,19 +184,21 @@
     if (info(svc)?.kind === 'live' || svc === 'lf') return [];
     const w = words(q);
     if (!w.length) return [];
-    const mine = svc === 'spotify' ? (LS.get('playlistsCache', []) || []).filter(Boolean).map(p => item({ svc, kind: 'playlist', id: String(p.id), name: p.name, sub: '', img: p.imgLarge || p.img || '' })) : await playlistsOf(svc);   // (Spotify's saved copy: no request for a search)
+    const mine = await playlistsOf(svc);   // (Spotify's: the library's saved list, no request for a search)
     return mine.filter(it => { const n = words(it.name).join(' '); return w.every(x => n.includes(x)); })
       .map(it => ({ ...it, sub: t(svc === 'pd' ? 'Your station' : 'Your playlist') }));
   }
   // { songs, lists, offer }: what it found; offer: it can't be asked now (the car offers to switch)
-  async function searchSvc(svc, q) {
+  async function searchSvc(svc, q, mine) {
     const own = svc === current(), live = info(svc)?.kind === 'live';
-    const out = { mine: await mineOf(svc, q).catch(() => []), songs: [], albums: [], lists: [], offer: false };
+    const out = { mine, songs: [], albums: [], lists: [], offer: false };
     const add = (kind, x, sub) => (kind === 'album' ? out.albums : out.lists).push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
     if (svc === 'spotify') {
       if (!own) return { ...out, offer: true };
       const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
-      const j = await api(`/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`);
+      // (Spotify's own answer first: the hidden web session is slow to start, and a slow search was dropped)
+      const path = `/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`;
+      const j = await api(path, { webApi: true }).catch(() => api(path));
       for (const x of j.tracks?.items || []) { const r = x && mapTrack(x); if (r) out.songs.push(r); }
       for (const a of j.albums?.items || []) if (a?.id) add('album', { id: a.id, name: a.name, img: spImg(a) }, (a.artists || []).map(z => z.name).join(', '));
       for (const p of j.playlists?.items || []) if (p?.id) add('playlist', { id: p.id, name: p.name, img: spImg(p) }, p.owner?.display_name || '');
@@ -211,7 +221,11 @@
     q = String(q || '').trim();
     if (!q) return { items: [] };
     const svcs = (await cmd('services')).services.map(s => s.key).sort((a, b) => (b === current()) - (a === current()));
-    const got = await Promise.all(svcs.map(s => within(searchSvc(s, q), SEARCH_MS).catch(() => undefined)));
+    // (a service that is slow or fails keeps what you already have of it: only its search is missing, and the car says so)
+    const got = await Promise.all(svcs.map(async s => {
+      const mine = await within(mineOf(s, q), SEARCH_MS).catch(() => []);
+      return within(searchSvc(s, q, mine), SEARCH_MS).catch(() => ({ mine, songs: [], albums: [], lists: [], offer: false, failed: true }));
+    }));
     songs.clear();
     // your library first: your own matching playlists and stations, and your favorites, of any service
     const w = words(q), have = new Set();
@@ -238,6 +252,10 @@
     // (not asked now: one row each that switches to it and plays what it finds)
     got.forEach((r, i) => {
       if (r?.offer) put(t('Search other services'), [item({ svc: svcs[i], kind: 'view', id: 'search:' + q, name: `${t('Search')} ${svcName(svcs[i])}: ${q}` })], () => t('Switches to it and plays the first results'));
+    });
+    // (asked and no answer: say so, rather than look as if it had nothing)
+    got.forEach((r, i) => {
+      if (r?.failed && svcs[i] === 'spotify') items.push({ id: 'open', title: `${svcName('spotify')} ${t('did not answer')}`, sub: t('Search again in a moment'), noIcon: true, group: t('Not answered'), style: 'list' });
     });
     if (!items.length) items.push({ id: 'open', title: t('Nothing found'), sub: q, noIcon: true, style: 'list' });
     return { style: 'list', items };
