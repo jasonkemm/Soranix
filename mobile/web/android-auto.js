@@ -314,7 +314,9 @@
     if (id.startsWith('svc:')) {
       // a service's library: its liked list and quick plays, then its folders (its favorites and most played are in Favorites)
       const svc = id.slice(4);
-      return { style: 'list', items: [row(likedOf(svc)), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
+      // (Radio and TuneIn: the liked list is the folder of favorite stations: one row, not two)
+      const same = (FOLDERS[svc] || []).some(([, label]) => t(label) === info(svc)?.liked);
+      return { style: 'list', items: [...(same ? [] : [row(likedOf(svc))]), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
         ...(FOLDERS[svc] || []).map(([k, label]) => folder(`lib:${svc}:${k}`, label))] };
     }
     if (id.startsWith('lib:')) return library(id.slice(4));

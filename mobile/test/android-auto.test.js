@@ -68,6 +68,11 @@ test('Browse: each service, the playing one said; inside: its liked list, then i
   same((await c.ask('list', 'nope', 3)).data.items, []);
 });
 
+test('Browse: Radio\'s favorite stations are one row, not a play row and a folder of the same name', async () => {
+  const c = carPage({ svc: 'rb', services: [{ key: 'rb', name: 'Radio', current: true }] });
+  same((await c.ask('list', 'svc:rb')).data.items.map(x => x.id), ['lib:rb:stations']);
+});
+
 test('Recents: only the services chosen in Soranix; Soranix\'s plays first, then what Spotify\'s history adds, each once', async () => {
   const c = carPage({ svc: 'spotify', services: [{ key: 'spotify', name: 'Spotify', current: true }, { key: 'pd', name: 'Pandora' }],
     recent: [fav('pd', 'playlist', 'st1', 'Luke Radio'), fav('rb', 'station', 'r1', 'Gone FM'), fav('spotify', 'view', 'search:gary', 'Search Spotify: gary'), fav('spotify', 'playlist', 'p1', 'Road trip')] });
