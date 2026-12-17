@@ -30,7 +30,7 @@
   const folder = (id, title, sub = '') => ({ id, title: t(title), sub, browsable: true, noIcon: true, style: 'list' });
   const MAX = 100;   // (Android Auto shows long lists poorly: the first 100)
   const FOLDERS = {
-    spotify: [['recent', 'Jump back in'], ['playlists', 'Playlists'], ['albums', 'Saved albums'], ['new', 'New releases']],
+    spotify: [['playlists', 'Playlists'], ['albums', 'Saved albums'], ['new', 'New releases']],
     pd: [['playlists', 'Stations'], ['genres', 'Your genres']],
     ti: [['stations', 'Favorite stations'], ['browse', 'Browse TuneIn']],
     rb: [['stations', 'Favorite stations']],
@@ -267,9 +267,41 @@
     return play(first.id);
   }
 
+  // ---- the car's four tabs: Recents (what you played lately, as tiles), Playlists (all your services' lists),
+  // Favorites, Browse (a service's own library). Playing anything is two taps from the first screen.
+  const TABS = [['tab:recent', 'Recents'], ['tab:lists', 'Playlists'], ['tab:favs', 'Favorites'], ['tab:svcs', 'Browse']];
+  // Recents: the lists, albums and stations you played lately, newest first, each once: Soranix's plays, then what
+  // Spotify's own history adds (plays from its app too; only asked while Spotify plays, else the copy kept)
+  async function recents() {
+    const on = new Set((await cmd('services')).services.map(x => x.key));   // (only the services you chose in Soranix)
+    const mine = (await cmd('recent')).items.filter(x => on.has(x.svc) && !(x.kind === 'view' && /^search:/.test(x.id)));   // (a search you ran is not something to go back to)
+    const spot = on.has('spotify') ? await spotifyKept('carSpotifyRecent', spotifyRecent).catch(() => null) : null;
+    const have = new Set(mine.map(x => x.key));
+    const extra = (spot || []).map(x => item({ svc: 'spotify', ...x })).filter(x => !have.has(x.key));
+    return { style: 'grid', items: [...mine.map(row), ...extra.map(x => row(x, true))].slice(0, MAX) };
+  }
+  // Playlists: every service's own lists (a heading each, the playing one first, most recent first), and a row to all of a long one
+  const SHOWN = 12;
+  async function allPlaylists() {
+    const now = current();
+    const svcs = (await cmd('services')).services.map(s => s.key).filter(k => FOLDERS[k]?.some(f => f[0] === 'playlists'))
+      .sort((a, b) => (b === now) - (a === now));
+    const one = async svc => recentFirst((await libraryList(`${svc}:playlists`)).items);
+    const got = await Promise.all(svcs.map(svc => within(one(svc), SEARCH_MS).catch(() => [])));
+    const out = [];
+    got.forEach((rows, i) => {
+      const svc = svcs[i], group = svcName(svc), label = FOLDERS[svc].find(f => f[0] === 'playlists')[1];
+      rows.slice(0, SHOWN).forEach(r => out.push({ ...r, group }));
+      if (rows.length > SHOWN) out.push({ ...folder(`lib:${svc}:playlists`, `${t('All')} ${rows.length} ${t(label).toLowerCase()}`), group });
+    });
+    if (!out.length) out.push({ id: 'open', title: t('No playlists yet'), sub: t('Play something once and your lists show here'), noIcon: true, style: 'list' });
+    return { style: 'grid', items: out };
+  }
+
   async function list(id) {
-    if (id === 'root') return { items: [['tab:recent', 'Recent'], ['tab:favs', 'Favorites'], ['tab:svcs', 'Services']].map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
-    if (id === 'tab:recent') return { style: 'list', items: (await cmd('recent')).items.map(row) };
+    if (id === 'root') return { items: TABS.map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
+    if (id === 'tab:recent') return recents();
+    if (id === 'tab:lists') return allPlaylists();
     if (id === 'tab:favs') {
       // your favorites, then what you play a lot that isn't one yet (a tap plays; the now-playing button adds it)
       const favs = (await cmd('favorites')).items, most = ((await cmd('mostPlayed', { unfavorited: true })).items || []);
@@ -278,16 +310,10 @@
     }
     if (id === 'tab:svcs') return { style: 'list', items: (await cmd('services')).services.map(s => ({ id: 'svc:' + s.key, title: s.name, sub: s.current ? t('Playing now') : '', browsable: true, noIcon: true })) };
     if (id.startsWith('svc:')) {
-      // a service: its liked list, its library's folders, then your favorites from it
-      const svc = id.slice(4), liked = likedOf(svc);
-      const favs = (await cmd('favorites')).items.filter(x => x.svc === svc && x.key !== liked.key);
-      const quick = new Set([liked.key, ...(EXTRAS[svc] || []).map(([id]) => `${svc}:view:${id}`)]);   // (already the first rows)
-      const most = ((await cmd('mostPlayed', { svc, limit: 6 + quick.size, unfavorited: true })).items || []).filter(x => !quick.has(x.key)).slice(0, 6);
-      const dir = most.length ? { group: t('Library') } : {};   // (grouped once there's a group before them)
-      return { style: 'list', items: [row(liked), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
-        ...most.map(m => ({ ...row(m), sub: `${t(KIND[m.kind] || m.kind)} · ${m.plays}×`, group: t('Most played') })),
-        ...(FOLDERS[svc] || []).map(([k, label]) => ({ ...folder(`lib:${svc}:${k}`, label), ...dir })),
-        ...favs.map(f => ({ ...row(f), group: t('Your favorites') }))] };
+      // a service's library: its liked list and quick plays, then its folders (its favorites and most played are in Favorites)
+      const svc = id.slice(4);
+      return { style: 'list', items: [row(likedOf(svc)), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
+        ...(FOLDERS[svc] || []).map(([k, label]) => folder(`lib:${svc}:${k}`, label))] };
     }
     if (id.startsWith('lib:')) return library(id.slice(4));
     return { items: [] };
