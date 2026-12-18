@@ -48,7 +48,7 @@ function topGenres(stations, categories, n = 9) {
 // (onStream: called before a song plays; the desktop lets the page read its sound then, as for
 //  Radio's stations: Pandora's song servers don't allow it, and with the equalizer on the song
 //  played silent. Android plays them through its relay, which allows it.)
-function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
+function create({ post: httpPost, blowfish, store, onStream = () => {}, http = null }) {
   let cred = null;      // { user, pass }
   let ses = null;       // { partnerId, partnerToken, userId, userToken, offset }
   let logging = null;   // a login in progress (calls made meanwhile wait for it)
@@ -70,7 +70,7 @@ function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
     return cred;
   }
   async function save(c) { cred = c; if (await store.canLock()) await store.save(c); }   // (no keyring: kept in memory only)
-  async function forget() { cred = null; ses = null; TRACKS.clear(); try { await store.forget(); } catch {} }
+  async function forget() { cred = null; ses = null; web = null; TRACKS.clear(); try { await store.forget(); } catch {} }
 
   async function post(method, query, body, secret) {
     const q = new URLSearchParams({ method, ...query });
@@ -145,12 +145,48 @@ function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
   // "new:<musicToken>": a search or genre result, made into one of your stations first
   async function stationFor(id) {
     id = String(id || '');
-    if (!id.startsWith('new:')) return id;
-    const st = (await call('station.createStation', { musicToken: id.slice(4) })) || {};
+    // ("song:<trackToken>": a station from the song playing: Pandora gives the one you have if it's the same)
+    const song = id.startsWith('song:');
+    if (!song && !id.startsWith('new:')) return id;
+    const st = (await call('station.createStation', song ? { trackToken: id.slice(5), musicType: 'song' } : { musicToken: id.slice(4) })) || {};
     if (!st.stationToken) throw new Error('Pandora did not make the station.');
     return String(st.stationToken);
   }
   const forTrack = id => TRACKS.get(String(id));
+
+  // ---- your recent stations, in Pandora's own order (what its app shows under My Collection > Recent).
+  // The station list above has only each station's creation date; the web app asks Pandora's
+  // GraphQL for them, signed in as you on the web (a csrf cookie, then /api/v1/auth/login). Needs `http`
+  // (the platform's request with headers: { url, method, headers, body } -> { status, data, setCookie }).
+  const WEB = 'https://www.pandora.com', WEB_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+  const RECENT_QUERY = "query GetRecentlyPlayedSourcesWeb($limit: Int, $types: [RecentlyPlayedSourceType!]!, $playedAfter: DateTime) {\n  recentlyPlayedSources(pagination: {limit: $limit}, types: $types, playedAfter: $playedAfter) {\n    items {\n      sourceEntity {\n        ...RecentlyPlayedSourceFragment\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n\nfragment RecentlyPlayedSourceFragment on IEntity {\n  ... on Station {\n    id\n    type\n    isCollected\n    stationType\n    __typename\n  }\n}\n";
+  let web = null;   // { csrf, token }
+  async function webSession() {
+    if (web) return web;
+    const c = await load();
+    if (!c) throw new Error('Sign in to Pandora first (library).');
+    const g = await http({ url: WEB + '/', method: 'GET', headers: { 'User-Agent': WEB_UA } });
+    const csrf = /csrftoken=([^;,\s]+)/.exec(g.setCookie || '')?.[1];
+    if (!csrf) throw new Error('Pandora gave no web session.');
+    const base = { 'Content-Type': 'application/json;charset=utf-8', 'X-CsrfToken': csrf, Cookie: 'csrftoken=' + csrf, 'User-Agent': WEB_UA };
+    const l = await http({ url: WEB + '/api/v1/auth/login', method: 'POST', headers: base, body: { username: c.user, password: c.pass, keepLoggedIn: true, existingAuthToken: null } });
+    const token = l.status === 200 && l.data?.authToken;
+    if (!token) throw new Error(ERRORS[1002]);
+    return (web = { csrf, token, headers: { ...base, 'X-AuthToken': token } });
+  }
+  async function recentStations(again = true) {
+    if (!http) return [];
+    const w = await webSession();
+    const r = await http({ url: WEB + '/api/v1/graphql/graphql', method: 'POST', headers: w.headers,
+      body: { operationName: 'GetRecentlyPlayedSourcesWeb', variables: { limit: 20, types: ['ST'] }, query: RECENT_QUERY } });
+    if (r.status !== 200 || !r.data?.data) {
+      web = null;
+      if (again && (r.status === 401 || r.status === 403)) return recentStations(false);
+      throw new Error('Pandora did not give your recent stations.');
+    }
+    // ("ST:0:<stationId>": the station's id as the station list has it)
+    return (r.data.data.recentlyPlayedSources?.items || []).map(i => String(i?.sourceEntity?.id || '').replace(/^ST:\d+:/, '')).filter(Boolean);
+  }
 
   const PD_FN = {
     async signedIn() { return !!(await load()); },
@@ -163,6 +199,8 @@ function create({ post: httpPost, blowfish, store, onStream = () => {} }) {
     },
     async logout() { await forget(); return true; },
     async account() { const c = await load(); return c ? { name: c.user, handle: c.user } : null; },
+    // your recent stations' ids, newest first (Pandora's own record: plays in its app count)
+    async recent() { return recentStations(); },
     async ping() { await session(); return true; },
 
     // your stations (the library's Playlists), Shuffle first

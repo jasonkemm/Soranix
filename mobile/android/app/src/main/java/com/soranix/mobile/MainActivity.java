@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         // the player page's own rules: Spotify's sign-in coming back, a page that failed to load,
         // Android stopping the page's process (PlayerPageClient)
         bridge.setWebViewClient(new PlayerPageClient(bridge, retry, this::recreate));
+        PlayerPageClient.keepPageImportant(bridge.getWebView());
         // Spotify's player plays protected (DRM) audio: the web view asks the app first
         bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(bridge) {
             @Override

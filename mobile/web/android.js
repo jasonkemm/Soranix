@@ -25,7 +25,9 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   function send() {
     const n = N(); if (!n) return;
     const m = { title: meta?.title || '', artist: meta?.artist || '', album: meta?.album || '', art: biggest(meta?.artwork),
-      playing: state === 'playing', pos: Math.round((pos.position || 0) * 1000), dur: Math.round((pos.duration || 0) * 1000) };
+      playing: state === 'playing', pos: Math.round((pos.position || 0) * 1000), dur: Math.round((pos.duration || 0) * 1000),
+      // (the car: our buttons for what plays, and Up Next: android-auto.js)
+      ...(window.sxCarButtons ? { buttons: window.sxCarButtons(), queue: window.sxCarQueue() } : {}) };
     const key = JSON.stringify(m);
     if (key === last) return;
     last = key;
@@ -41,6 +43,7 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   };
   Object.defineProperty(Navigator.prototype, 'mediaSession', { get: () => ms, configurable: true });
   addEventListener('load', () => N()?.addListener('media', e => {
+    window.sxAwake?.(30000);   // (android-wake.js: what the button sets off isn't held back)
     const a = e.action;
     if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });
     else handlers[a]?.({ action: a });
@@ -291,13 +294,13 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
    right-click opens on the desktop (songs, playlists, the player...). The tap that follows the
    long-press doesn't count as a click. */
 (() => {
-  let timer = 0, sx = 0, sy = 0, fired = false;
+  let timer = 0, sx = 0, sy = 0, fired = false, lastTouch = 0;
   const cancel = () => { clearTimeout(timer); timer = 0; };
   // (a held title bar of the stacked windows picks the window up instead: the layout above)
   const STACKED = '#w-main, #w-eqz, #w-vz, #w-qu, #w-eq, #w-pl';
   addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
-    fired = false; sx = e.clientX; sy = e.clientY; cancel();
+    fired = false; lastTouch = Date.now(); sx = e.clientX; sy = e.clientY; cancel();
     const t = e.target.closest('.win.classic .title');
     if (t && !e.target.closest('.tbtn') && t.closest('.win')?.matches(STACKED)) return;
     const target = e.target;
@@ -311,7 +314,15 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
   addEventListener('pointerup', cancel, true);
   addEventListener('pointercancel', cancel, true);
   // the browser's own long-press (text selection, its menu) stays out of the way
-  addEventListener('contextmenu', e => { if (!e.isTrusted) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  // (when Android's own long-press comes first, and the finger's pointer events were cancelled with it, its menu is ours to open instead)
+  addEventListener('contextmenu', e => {
+    if (!e.isTrusted) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (fired || Date.now() - lastTouch > 1500) return;   // (only right after a finger went down)
+    cancel(); fired = true;
+    navigator.vibrate?.(15);
+    e.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, button: 2, buttons: 2, view: window }));
+  }, true);
   addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 })();
 

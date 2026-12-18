@@ -1280,7 +1280,7 @@ function renderTree() {
   const nodes = filteredNodes() || [
     ...sxTreeNodes(),
     ['grp', 'Find music'], ['search', 'Search Spotify'], ['discover', 'Discover new music'], ['pdiscover', 'Discover podcasts'],
-    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'],
+    ['grp', 'Your library'], ['liked', 'Liked Songs'], ['recents', 'Recents'], ['recent', 'Recently Played'], ['toptracks', 'Your Top Songs'], ['topartists', 'Your Top Artists'], ['savedalbums', 'Saved Albums'], ['followedartists', 'Artists'],
     ['grp', 'Playlists' + (S.playlists.length ? ` (${S.playlists.length})` : '')],
     ...pinFirst(S.playlists).map(p => ['pl:' + p.id, pinLabel(p), 1]),
     ['plrefresh', playlistsStatus(), 1],
@@ -1411,6 +1411,27 @@ async function openLiked() {
   const v = L.view;
   if (v?.node === 'liked' && v.rows.length) DB.set('liked1', { at: Date.now(), rows: v.rows, next: v.next || null });
 }
+/* Recents, as in Spotify's own apps: the playlists, albums and artists you played lately, each once
+   as a cover (not the songs: that's Recently Played). Built from Spotify's play history (its last
+   50 plays), so a playlist you played from anywhere shows. */
+async function openRecents() {
+  setView({ node: 'recents', kind: 'cards', title: 'Recents', sub: 'Playlists, albums and artists you played lately', rows: [], loading: true });
+  const view = L.view;
+  try {
+    const keys = new Map();   // 'playlist:id' -> how to get it, in play order
+    for (const x of (await api('/me/player/recently-played?limit=50')).items || []) {
+      const c = x.context, id = String(c?.uri || '').split(':').pop(), a = x.track?.album;
+      if (c?.type === 'playlist') keys.has('playlist:' + id) || keys.set('playlist:' + id, async () => plById(id) || mapPlaylist(await api(`/playlists/${id}?fields=id,uri,name,snapshot_id,owner(id,display_name),images`)));
+      else if (c?.type === 'artist') keys.has('artist:' + id) || keys.set('artist:' + id, async () => mapArtist(await api('/artists/' + id)));
+      else if (a?.id && (!c || c.type === 'album')) keys.has('album:' + a.id) || keys.set('album:' + a.id, async () => { const r = mapAlbum(a); return r && { ...r, imgLarge: r.imgMid }; });
+    }
+    const got = await Promise.all([...keys.values()].slice(0, 30).map(f => f().catch(() => null)));
+    view.rows = got.filter(Boolean).map(r => (r.type === 'artist' ? { ...r, imgLarge: r.img } : r));
+    if (!view.rows.length) view.empty = 'Nothing played lately.';
+  } catch (e) { view.rows = []; view.empty = 'Error: ' + e.message; }
+  view.loading = false;
+  if (L.view === view) renderView();
+}
 async function loadMore() {
   if (L.view?.onMore) return L.view.onMore();   // YouTube Music's Discover: more of the selected section
   const v = L.view; if (!v?.next) return;
@@ -1424,7 +1445,7 @@ async function loadMore() {
 }
 
 async function openNode(id) {
-  if (id === 'sxfav' || id === 'sxrecent') return openSxList(id);
+  if (id === 'sxfav' || id === 'sxrecent' || id === 'sxlists') return openSxList(id);
   if (id === 'mixnew') { const l = await mixNew(); if (l) mixOpen(l.id); return; }
   if (id.startsWith('mix:')) { L.node = id; renderTree(); return mixOpen(id.slice(4)); }
   if (typeof locOn === 'function' && locOn()) return lfOpenNode(id);
@@ -1436,7 +1457,10 @@ async function openNode(id) {
     return setView({ node: id, kind: 'track', title: 'Search Spotify', sub: 'Type in the box above and press Enter.', rows: [], empty: 'Search for any song, artist, album or playlist.' });
   }
   if (id === 'liked') return openLiked();
+  if (id === 'recents') return openRecents();
   if (id === 'recent') return loadPaged({ node: id, kind: 'track', title: 'Recently Played' }, '/me/player/recently-played?limit=50', it => mapTrack(it.track));
+  // the artists you follow (Spotify's own "Artists" in Your Library), as covers: a tap opens the artist
+  if (id === 'followedartists') return loadPaged({ node: id, kind: 'cards', title: 'Artists', sub: 'Artists you follow', empty: 'You follow no artists yet.', canMore() { return !!this.next; } }, '/me/following?type=artist&limit=50', a => a && { ...mapArtist(a), imgLarge: a.images?.[0]?.url }, j => j.artists || { items: [] });
   if (id === 'savedalbums') return loadPaged({ node: id, kind: 'album', title: 'Saved Albums' }, '/me/albums?limit=50', it => mapAlbum(it.album));
   if (id.startsWith('toptracks')) return openTop('tracks', id.split(':')[1] || 'medium_term');
   if (id.startsWith('topartists')) return openTop('artists', id.split(':')[1] || 'medium_term');
@@ -3719,7 +3743,7 @@ function playlistMenu(e, p) {
 const SX_KIND = { liked: 'liked list', playlist: 'playlist', album: 'album', station: 'station', artist: 'artist', podcast: 'podcast', view: 'list' };
 const sxOn = () => typeof remoteCommand === 'function';
 const sxSvcName = k => window.SxServices?.serviceInfo(k)?.name || k;
-const sxTreeNodes = () => (sxOn() ? [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']] : []);
+const sxTreeNodes = () => (sxOn() ? (typeof window === 'object' && window.sxAllPlaylists ? [['grp', 'Across your services'], ['sxrecent', 'Recents'], ['sxlists', 'Playlists'], ['sxfav', 'Favorites']] : [['grp', 'Across your services'], ['sxfav', 'Favorites'], ['sxrecent', 'Recent']]) : []);
 // no cover of its own (a liked list) and no songs' covers yet: Soranix's badge in the service's
 // colour (as the player's logo; drawn once and kept: redLogoUrl), Spotify's in its own green
 const sxLogo = svc => new Promise(res => (svc !== 'spotify' && typeof WEB === 'object' && WEB[svc] && typeof redLogoUrl === 'function' ? redLogoUrl(res, svc) : res('icons/badge.png')));
@@ -3764,13 +3788,14 @@ function sxPlaying() {
 async function openSxList(id, push = true) {
   const fav = id === 'sxfav';
   L.node = id; renderTree();
-  const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
+  const view = { node: id, kind: 'cards', title: fav ? 'Favorites' : id === 'sxlists' ? 'Playlists' : window.sxAllPlaylists ? 'Recents' : 'Recent', sub: 'All your services', rows: [], loading: true, onCard: r => sxPlay(r.sx) };
   setView(view, push);
-  const r = await remoteCommand(fav ? 'favorites' : 'recent'), items = r.items || [];
+  const items = id === 'sxlists' ? (await window.sxAllPlaylists?.().catch(() => [])) || []
+    : id === 'sxrecent' && window.sxAllRecents ? (await window.sxAllRecents().catch(() => [])) : (await remoteCommand(fav ? 'favorites' : 'recent')).items || [];
   const logos = {};
   for (const svc of new Set(items.filter(it => !it.img && !(it.covers || []).length).map(it => it.svc))) logos[svc] = await sxLogo(svc);
   view.rows = sxCards(items, logos); view.loading = false;
-  if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : 'Nothing played yet.';
+  if (!view.rows.length) view.empty = fav ? 'Nothing here yet: right-click a playlist, album or radio station and pick Add to Favorites.' : id === 'sxlists' ? 'No playlists yet: play something once and your lists show here.' : 'Nothing played yet.';
   if (L.view === view) renderView();
 }
 // right-click on a library card: the menu its row has in a list (a song's; an album's, playlist's or
@@ -3780,6 +3805,7 @@ function setupSxMenus() {
   document.addEventListener('contextmenu', e => {
     const c = e.target.closest?.('#cards .ytcard'), v = L.view;
     const r = c && v?.rows[+c.dataset.i]; if (!r) return;
+    if (v.node === 'sxlists' && r.sx) { e.preventDefault(); e.stopPropagation(); return openMenu(e, [{ label: 'Play', key: 'Enter', fn: () => sxPlay(r.sx) }, { label: 'Add to Favorites', fn: () => sxFavorite(r.sx) }]); }
     if (!/^sx(fav|recent)$/.test(v.node || '')) {
       e.preventDefault(); e.stopPropagation();
       if (r.type === 'track') return songMenu(e, [r], { from: 'lib' });

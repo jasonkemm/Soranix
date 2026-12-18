@@ -79,6 +79,9 @@ function pdPlayed(station) {
   const at = LS.get('pdPlayedAt', {});
   if (at[station] && Date.now() - at[station] < 60000) return;   // (the same station's next song: no change)
   at[station] = Date.now(); LS.set('pdPlayedAt', at);
+  // (Pandora keeps no history we can ask for: Soranix's Recents learns each station as it starts, from any screen)
+  const p = (YT.playlists || []).find(x => String(x.id) === String(station));
+  if (p && !p.quickMix) window.SxRemote?.recentAdd({ svc: 'pd', kind: 'playlist', id: String(station), name: p.name, img: p.imgLarge || p.img || '' });
   if (YT.svc === 'pd' && pdSortNow() === 'recent') ytRenderTree();
 }
 // your stations (Discover's tiles): Shuffle first, then sorted as the sidebar is

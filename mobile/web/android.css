@@ -101,3 +101,16 @@ html.android body.skinned.sk-gen .win.lib > .title, html.android body.skinned.sk
   background: var(--sc-gTLi) left top no-repeat, var(--sc-gTRi) right top no-repeat, var(--sc-gTFi) 0 0 repeat-x; }
 html.android body.skinned.sk-gen .win.lib > .title .tname, html.android body.skinned.sk-gen .classic:is(#w-eq, #w-qu, #w-vz) .title .tname {
   background: var(--sc-gTLEi) left top no-repeat, var(--sc-gTREi) right top no-repeat, var(--sc-gTCi) 0 0 repeat-x; }
+
+/* Favorites you can see: a star on each library cover that can be one, and Now Playing's Favorite button */
+html.android #cards .ytcard { position: relative; }
+/* (no circle: just the star, with a shadow so it reads on any cover; the 44px square is the touch target) */
+html.android .sx-star { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; border: 0; background: none;
+  color: rgba(255, 255, 255, .92); font-size: 26px; line-height: 44px; padding: 0; z-index: 2;
+  text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .7); -webkit-tap-highlight-color: transparent; }
+html.android .sx-star:active { transform: scale(.85); }
+html.android .sx-star.on, html.android #np-fav.on { color: #ffd54a; }
+html.android #np-fav { min-height: 40px; }
+
+/* a long-press on a cover is the menu, not the browser's picture menu or a drag */
+html.android #cards img, html.android .tree, html.android #grid { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; }

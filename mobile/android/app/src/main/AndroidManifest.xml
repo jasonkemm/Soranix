@@ -37,14 +37,26 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- (exported: Android Auto connects to it, as the car's music app; its lists come from the page) -->
         <service
             android:name=".PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
         </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- a list's cover in the car: four songs' covers in one picture (CarArt; only covers the car was given) -->
+        <provider
+            android:name=".CarArt"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="true">
