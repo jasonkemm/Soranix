@@ -547,7 +547,8 @@ body.skinned.sk-pl #w-pl .plmid{right:0;top:0;width:150px;height:38px}
 body.skinned.sk-pl #w-pl .pltime{position:absolute;left:7px;top:10px;color:var(--sk-c-text);background:none;border:none;box-shadow:none;font:7px/6px var(--mono)}
 body.skinned.sk-pl #w-pl .mini{position:absolute;left:3px;top:22px;width:60px;height:10px;background:none;border:none}
 body.skinned.sk-pl #w-pl .mini span{opacity:0}
-body.skinned.sk-pl #plcur{right:40px;left:auto;top:23px;color:var(--sk-c-text);background:none;border:none;box-shadow:none;font:7px/6px var(--mono)}
+/* (right:51.5px: the clock's text is centered in the skin's own black box for it; at 40px it sat to the right of it, over the skin) */
+body.skinned.sk-pl #plcur{right:51.5px;left:auto;top:23px;color:var(--sk-c-text);background:none;border:none;box-shadow:none;font:7px/6px var(--mono)}
 /* ===== every other window (pop-ups too): the skin's general frame (gen.bmp) and colours (genex.bmp) ===== */
 body.skinned.sk-gen :is(.win.lib,.win.dlg),body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .zoom{border:none;box-shadow:0 6px 24px #0008;
   background:var(--sc-gBL) left bottom no-repeat,var(--sc-gBR) right bottom no-repeat,var(--sc-gB) 0 100% repeat-x,
