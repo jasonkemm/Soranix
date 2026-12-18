@@ -207,18 +207,29 @@
     return mine.filter(it => { const n = words(it.name).join(' '); return w.every(x => n.includes(x)); })
       .map(it => ({ ...it, sub: t(svc === 'pd' ? 'Your station' : 'Your playlist') }));
   }
+  // Spotify's Web API with your login, whichever service plays (search only; Soranix's other reads keep its rule)
+  async function spotifyDirect(path) {
+    const r = await fetch(API + path, { headers: { Authorization: 'Bearer ' + await getToken() } });
+    if (!r.ok) throw new Error('Spotify ' + r.status);
+    return r.json();
+  }
   // { songs, lists, offer }: what it found; offer: it can't be asked now (the car offers to switch)
   async function searchSvc(svc, q, mine) {
     const own = svc === current(), live = info(svc)?.kind === 'live';
-    const out = { mine, songs: [], albums: [], lists: [], offer: false };
+    const out = { mine, songs: [], picks: [], albums: [], lists: [], offer: false };
     const add = (kind, x, sub) => (kind === 'album' ? out.albums : out.lists).push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
     if (svc === 'spotify') {
-      if (!own) return { ...out, offer: true };
       const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
       // (Spotify's own answer first: the hidden web session is slow to start, and a slow search was dropped)
       const path = `/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`;
-      const j = await api(path, { webApi: true }).catch(() => api(path));
-      for (const x of j.tracks?.items || []) { const r = x && mapTrack(x); if (r) out.songs.push(r); }
+      // (while another service plays, Soranix's own rule is to ask Spotify nothing: but a search is the one thing the car
+      //  asks it anyway, with your login, so Spotify's answer sits with the others'; its songs then switch to it when tapped)
+      const j = own ? await api(path, { webApi: true }).catch(() => api(path)) : await spotifyDirect(path);
+      if (own) for (const x of j.tracks?.items || []) { const r = x && mapTrack(x); if (r) out.songs.push(r); }
+      else for (const x of (j.tracks?.items || []).filter(Boolean).slice(0, PER)) {
+        const by = (x.artists || []).map(z => z.name).join(', ');
+        out.picks.push(item({ svc, kind: 'view', id: 'search:' + [x.name, (x.artists || [])[0]?.name].filter(Boolean).join(' '), name: x.name || '', sub: by, img: spImg(x.album) }));
+      }
       for (const a of j.albums?.items || []) if (a?.id) add('album', { id: a.id, name: a.name, img: spImg(a) }, (a.artists || []).map(z => z.name).join(', '));
       for (const p of j.playlists?.items || []) if (p?.id) add('playlist', { id: p.id, name: p.name, img: spImg(p) }, p.owner?.display_name || '');
       return out;
@@ -265,6 +276,8 @@
         items.push({ id, title: s.name || '', sub: artistsOf(s), img: s.imgLarge || s.img || '', svc, group: t('Songs'), style: 'list', tile: { name: svcName(svc), color: color(svc) } });
       });
     });
+    // (a service that isn't playing: its songs, each a tap that switches to it and plays that song)
+    got.forEach(r => put(t('Songs'), r?.picks || [], it => it.sub));
     const some = (key, n) => got.flatMap(r => (r?.[key] || []).filter(x => !have.has(x.key)).slice(0, PER_SVC)).slice(0, n);
     put(t('Albums'), some('albums', 6), it => it.sub || kindText(it.kind));
     put(t('Playlists and stations'), some('lists', 9), it => it.sub && it.sub !== svcName(it.svc) ? it.sub : kindText(it.kind));
