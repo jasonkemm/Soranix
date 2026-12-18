@@ -101,6 +101,17 @@ test('Recents: Pandora\'s own recent stations, in its order (plays in its app to
   same((await down.ask('list', 'tab:recent')).data.items.map(x => x.id), ['item:pd:playlist:z'], 'the kept list when Pandora does not answer');
 });
 
+test('Recents: Pandora\'s web list refused: the last one it gave, then the stations Soranix saw you start; Spotify\'s long history takes turns with it', async () => {
+  const c = carPage({ svc: 'spotify', services: [{ key: 'spotify', name: 'Spotify', current: true }, { key: 'pd', name: 'Pandora' }], recent: [] });
+  c.w.api = async () => ({ items: ['p1', 'p2', 'p3', 'p4'].map(id => ({ context: { type: 'playlist', uri: 'spotify:playlist:' + id }, track: {} })) });
+  require('vm').runInContext("S.playlists = [{ id: 'p1', name: 'One' }, { id: 'p2', name: 'Two' }, { id: 'p3', name: 'Three' }, { id: 'p4', name: 'Four' }];", c.w);
+  c.w.LS = { get: (k, d) => (k === 'carPandoraRecent' ? ['k1'] : k === 'pdPlayedAt' ? { s1: 50, s2: 90 } : d), set() {} };
+  c.w.webCall = async (svc, fn) => { if (fn === 'recent') throw new Error('Pandora refused the web sign-in.'); return fn === 'playlists' ? ['k1', 's1', 's2'].map(id => ({ id, name: 'Station ' + id })) : []; };
+  const ids = (await c.ask('list', 'tab:recent')).data.items.map(x => x.id);
+  same(ids.filter(x => x.startsWith('item:pd')), ['item:pd:playlist:k1', 'item:pd:playlist:s2', 'item:pd:playlist:s1']);
+  assert.ok(ids.indexOf('item:pd:playlist:k1') < ids.indexOf('item:spotify:playlist:p2'), 'taking turns: Pandora\'s first is not after Spotify\'s second');
+});
+
 test('Playlists: each chosen service\'s lists under its name (the playing one first), a row to all of a long one', async () => {
   const many = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + i, name: 'Mix ' + i }));
   const c = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }, { key: 'sc', name: 'SoundCloud' }, { key: 'rb', name: 'Radio' }] });

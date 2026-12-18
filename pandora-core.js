@@ -161,8 +161,12 @@ function create({ post: httpPost, blowfish, store, onStream = () => {}, http = n
   const WEB = 'https://www.pandora.com', WEB_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
   const RECENT_QUERY = "query GetRecentlyPlayedSourcesWeb($limit: Int, $types: [RecentlyPlayedSourceType!]!, $playedAfter: DateTime) {\n  recentlyPlayedSources(pagination: {limit: $limit}, types: $types, playedAfter: $playedAfter) {\n    items {\n      sourceEntity {\n        ...RecentlyPlayedSourceFragment\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n\nfragment RecentlyPlayedSourceFragment on IEntity {\n  ... on Station {\n    id\n    type\n    isCollected\n    stationType\n    __typename\n  }\n}\n";
   let web = null;   // { csrf, token }
+  // (Pandora's web sign-in can refuse a client for a while, a 403 "Invalid request": it isn't asked again for half an hour)
+  const WEB_BACKOFF = 30 * 60e3;
+  let webBlockedUntil = 0;
   async function webSession() {
     if (web) return web;
+    if (Date.now() < webBlockedUntil) throw new Error('Pandora\'s web sign-in is paused for a while.');
     const c = await load();
     if (!c) throw new Error('Sign in to Pandora first (library).');
     const g = await http({ url: WEB + '/', method: 'GET', headers: { 'User-Agent': WEB_UA } });
@@ -171,7 +175,7 @@ function create({ post: httpPost, blowfish, store, onStream = () => {}, http = n
     const base = { 'Content-Type': 'application/json;charset=utf-8', 'X-CsrfToken': csrf, Cookie: 'csrftoken=' + csrf, 'User-Agent': WEB_UA };
     const l = await http({ url: WEB + '/api/v1/auth/login', method: 'POST', headers: base, body: { username: c.user, password: c.pass, keepLoggedIn: true, existingAuthToken: null } });
     const token = l.status === 200 && l.data?.authToken;
-    if (!token) throw new Error(ERRORS[1002]);
+    if (!token) { webBlockedUntil = Date.now() + WEB_BACKOFF; throw new Error(l.status === 403 ? 'Pandora refused the web sign-in.' : ERRORS[1002]); }
     return (web = { csrf, token, headers: { ...base, 'X-AuthToken': token } });
   }
   async function recentStations(again = true) {

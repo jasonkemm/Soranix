@@ -312,7 +312,10 @@
     const spot = on.has('spotify') ? await spotifyKept('carSpotifyRecent', spotifyRecent).catch(() => null) : null;
     mine.forEach(x => seen.set(x.key, x));   // (so the app's Recents can find them too)
     const have = new Set(mine.map(x => x.key));
-    const extra = [...(spot || []).map(x => item({ svc: 'spotify', ...x })), ...await pandoraRecent()].filter(x => !have.has(x.key));
+    // (each service's other recents take turns: Spotify's long history must not push the others off the end)
+    const lanes = [(spot || []).map(x => item({ svc: 'spotify', ...x })), await pandoraRecent()].map(l => l.filter(x => !have.has(x.key)));
+    const extra = [];
+    for (let i = 0; lanes.some(l => i < l.length); i++) for (const l of lanes) if (i < l.length) extra.push(l[i]);
     return { style: 'grid', items: [...mine.map(row), ...extra.map(x => row(x, true))].slice(0, MAX) };
   }
   // Pandora's own recent stations (its app's My Collection > Recent: plays there count too), newest first;
@@ -320,8 +323,14 @@
   async function pandoraRecent() {
     if (!(await cmd('services')).services.some(x => x.key === 'pd')) return [];
     let ids;
-    try { ids = await within(webCall('pd', 'recent'), SEARCH_MS); LS.set('carPandoraRecent', ids); }
-    catch { ids = (() => { try { return LS.get('carPandoraRecent', []); } catch { return []; } })(); }
+    try { ids = await within(webCall('pd', 'recent'), SEARCH_MS); if (ids?.length) LS.set('carPandoraRecent', ids); }
+    catch {
+      // (Pandora's own list not there, e.g. its web sign-in refused: the last one it gave, then the stations Soranix saw you start, newest first)
+      const kept = (() => { try { return LS.get('carPandoraRecent', []) || []; } catch { return []; } })();
+      const seenAt = (() => { try { return LS.get('pdPlayedAt', {}) || {}; } catch { return {}; } })();
+      const own = Object.keys(seenAt).sort((a, b) => seenAt[b] - seenAt[a]);
+      ids = [...new Set([...kept, ...own])];
+    }
     if (!ids?.length) return [];
     const mineByKey = new Map((await playlistsOf('pd').catch(() => [])).map(x => [x.id, x]));
     return ids.map(id => mineByKey.get(String(id))).filter(Boolean);
