@@ -219,6 +219,8 @@
     const out = { mine, songs: [], picks: [], albums: [], lists: [], offer: false };
     const add = (kind, x, sub) => (kind === 'album' ? out.albums : out.lists).push(item({ svc, kind, id: String(x.id), name: x.name || x.title || '', sub: sub ?? x.sub ?? '', img: x.imgLarge || x.img || '' }));
     if (svc === 'spotify') {
+      // (Spotify Free has no login token to ask with: the car offers to switch to it, as for YouTube Music)
+      if (!own && (LS.get('spFree', false) || !LS.get('token', null))) return { ...out, offer: true };
       const ask = typeof SEARCHCMD === 'object' && SEARCHCMD.forSpotify ? SEARCHCMD.forSpotify(q) : q;
       // (Spotify's own answer first: the hidden web session is slow to start, and a slow search was dropped)
       const path = `/search?q=${encodeURIComponent(ask)}&type=track,album,playlist&limit=${PER}`;

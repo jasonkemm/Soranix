@@ -411,7 +411,7 @@ function searchPage({ svc = 'ytm', services, answers, S, ...extra } = {}) {
     mapTrack: t => (t ? { name: t.name, artist: t.artists.map(a => a.name).join(', '), img: t.album?.images?.[0]?.url } : null),
     playList: async (rows, i) => played.push([rows.map(r => r.name), i]),
     SEARCHCMD: { forSpotify: q => q + ' (spotify)' },
-    LS: { get: (k, d) => (k === 'playlistsCache' ? [{ id: 'sp1', name: 'Gary\'s road trip', owner: 'me', img: 'https://sp1.jpg' }, null] : d) },
+    LS: { get: (k, d) => (k === 'playlistsCache' ? [{ id: 'sp1', name: 'Gary\'s road trip', owner: 'me', img: 'https://sp1.jpg' }, null] : k === 'token' ? { access: 't' } : d) },
     DB: { get: async () => ({ v: [{ id: 'old', name: 'Old gary mix' }] }) },
     ...extra,
   });
@@ -523,6 +523,14 @@ test('search: a Spotify song found while another service plays switches to Spoti
   await c.ask('search', 'gary');
   same((await c.ask('play', 'item:spotify:view:search:Gary Song Gary Allan', 2)).data, { switching: 'Switching to Spotify…' });
   same(c.asked.find(a => a[0] === 'play_item')[1].item, { svc: 'spotify', kind: 'view', id: 'search:Gary Song Gary Allan', name: 'Gary Song', sub: 'Gary Allan', img: 'https://a.jpg', key: 'spotify:view:search:Gary Song Gary Allan' });
+});
+
+test('search: Spotify Free (no login token) while another service plays: one row that switches to it and plays what it finds', async () => {
+  const c = searchPage({ svc: 'pd', services: ['pd', 'spotify'], LS: { get: (k, d) => (k === 'spFree' ? true : d) } });
+  spotifyFinds(c.w);
+  const r = (await c.ask('search', 'gary')).data;
+  same(r.items.filter(x => x.group === 'Search other services').map(x => [x.id, x.title]), [['item:spotify:view:search:gary', 'Search Spotify: gary']]);
+  assert.ok(!r.items.some(x => x.id.startsWith('item:spotify:view:search:Gary')), 'no songs: Free cannot ask');
 });
 
 test('search: nothing typed: nothing; nothing found: said', async () => {
