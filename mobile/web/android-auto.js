@@ -362,6 +362,24 @@
   // the app's "Across your services > Playlists": the same lists, as items (the folders stay in the car)
   window.sxAllRecents = async () => (await recents()).items.map(r => seen.get(String(r.id).replace(/^item:/, ''))).filter(Boolean);
   window.sxAllPlaylists = async () => (await allPlaylists()).items.filter(r => /^item:/.test(r.id)).map(r => ({ ...seen.get(r.id.slice(5)), group: r.group })).filter(x => x.key);
+  // a service's page (Browse > a service): its liked list and quick plays and its main list as tiles (a long one: the first few, and a row
+  // to all of it), then its other folders as rows (Pandora: its stations, then Your genres). Its favorites and most played are in Favorites.
+  async function servicePage(svc) {
+    const folders = FOLDERS[svc] || [];
+    // (Radio and TuneIn: the liked list is the folder of favorite stations: one row, not two)
+    const same = folders.some(([, label]) => t(label) === info(svc)?.liked);
+    const out = [...(same ? [] : [row(likedOf(svc))]), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) })))];
+    const [main, ...rest] = folders;
+    if (main) {
+      const rows = await within(recentFirst((await libraryList(`${svc}:${main[0]}`)).items.filter(r => !r.browsable)), SEARCH_MS).catch(() => []);
+      out.push(...rows.slice(0, SHOWN));
+      if (rows.length > SHOWN) out.push(folder(`lib:${svc}:${main[0]}`, `${t('All')} ${rows.length} ${t(main[1]).toLowerCase()}`));
+      else if (!rows.length) out.push(folder(`lib:${svc}:${main[0]}`, main[1]));   // (nothing to show yet: the folder says why)
+    }
+    out.push(...rest.map(([k, label]) => folder(`lib:${svc}:${k}`, label)));
+    return { style: 'grid', items: out };
+  }
+
   async function list(id) {
     if (id === 'root') return { items: TABS.map(([i, l]) => ({ id: i, title: t(l), browsable: true, noIcon: true })) };
     if (id === 'tab:recent') return recents();
@@ -373,14 +391,7 @@
       return { style: 'grid', items: [...favs.map(f => ({ ...row(f), group: t('Your favorites') })), ...most.map(m => ({ ...row(m), sub: `${row(m).sub} · ${m.plays}×`, group: t('Most played') }))] };
     }
     if (id === 'tab:svcs') return { style: 'list', items: (await cmd('services')).services.map(s => ({ id: 'svc:' + s.key, title: s.name, sub: s.current ? t('Playing now') : '', browsable: true, noIcon: true })) };
-    if (id.startsWith('svc:')) {
-      // a service's library: its liked list and quick plays, then its folders (its favorites and most played are in Favorites)
-      const svc = id.slice(4);
-      // (Radio and TuneIn: the liked list is the folder of favorite stations: one row, not two)
-      const same = (FOLDERS[svc] || []).some(([, label]) => t(label) === info(svc)?.liked);
-      return { style: 'list', items: [...(same ? [] : [row(likedOf(svc))]), ...(EXTRAS[svc] || []).map(([id, name]) => row(item({ svc, kind: 'view', id, name: t(name) }))),
-        ...(FOLDERS[svc] || []).map(([k, label]) => folder(`lib:${svc}:${k}`, label))] };
-    }
+    if (id.startsWith('svc:')) return servicePage(id.slice(4));
     if (id.startsWith('lib:')) return library(id.slice(4));
     return { items: [] };
   }

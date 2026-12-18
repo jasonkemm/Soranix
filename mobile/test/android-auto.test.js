@@ -59,17 +59,32 @@ test('Favorites and Recents as covers: name, service and what it is, covers', as
   assert.equal(r.items[0].svc, 'ytm', 'the service is the mark on the cover');
 });
 
-test('Browse: each service, the playing one said; inside: its liked list, then its folders (favorites are in Favorites)', async () => {
+test('Browse: each service, the playing one said; inside: its liked list and main list as tiles, then its other folders (favorites are in Favorites)', async () => {
   const c = carPage({ services: [{ key: 'ytm', name: 'YouTube Music', current: true }, { key: 'pd', name: 'Pandora', current: false }],
     favorites: [fav('pd', 'playlist', 'st1', 'Tom Petty Radio')] });
+  c.w.LS = { get: (k, d) => d, set() {} };
   same((await c.ask('list', 'tab:svcs')).data.items.map(x => [x.id, x.title, x.sub, x.browsable]), [['svc:ytm', 'YouTube Music', 'Playing now', true], ['svc:pd', 'Pandora', '', true]]);
-  same((await c.ask('list', 'svc:pd', 2)).data.items.map(x => [x.id, x.title, x.browsable || false, x.group || '']), [
-    ['item:pd:liked:liked', 'Shuffle (all stations)', false, ''], ['lib:pd:playlists', 'Stations', true, ''], ['lib:pd:genres', 'Your genres', true, '']]);
+  c.w.webCall = async (svc, fn) => (fn === 'playlists' ? [{ id: 'q', name: 'Shuffle', quickMix: true }, { id: 'st1', name: 'Tom Petty Radio' }, { id: 'st2', name: 'Zed Radio' }] : []);
+  const r = (await c.ask('list', 'svc:pd', 2)).data;
+  assert.equal(r.style, 'grid');
+  same(r.items.map(x => [x.id, x.title, x.browsable || false]), [
+    ['item:pd:liked:liked', 'Shuffle (all stations)', false], ['item:pd:playlist:st1', 'Tom Petty Radio', false], ['item:pd:playlist:st2', 'Zed Radio', false], ['lib:pd:genres', 'Your genres', true]]);
   same((await c.ask('list', 'nope', 3)).data.items, []);
+});
+
+test('Browse: a long main list shows its first twelve and a row to all of it', async () => {
+  const c = carPage({ svc: 'pd', services: [{ key: 'pd', name: 'Pandora', current: true }] });
+  c.w.LS = { get: (k, d) => d, set() {} };
+  c.w.webCall = async (svc, fn) => (fn === 'playlists' ? Array.from({ length: 30 }, (_, i) => ({ id: 's' + i, name: 'Station ' + i })) : []);
+  const r = (await c.ask('list', 'svc:pd')).data.items;
+  assert.equal(r.filter(x => x.id.startsWith('item:pd:playlist')).length, 12);
+  same(r.slice(-2).map(x => [x.id, x.title]), [['lib:pd:playlists', 'All 30 stations'], ['lib:pd:genres', 'Your genres']]);
 });
 
 test('Browse: Radio\'s favorite stations are one row, not a play row and a folder of the same name', async () => {
   const c = carPage({ svc: 'rb', services: [{ key: 'rb', name: 'Radio', current: true }] });
+  c.w.LS = { get: (k, d) => d, set() {} };
+  c.w.webCall = async () => [];
   same((await c.ask('list', 'svc:rb')).data.items.map(x => x.id), ['lib:rb:stations']);
 });
 
@@ -343,11 +358,11 @@ function spotifyPage(svc = 'spotify') {
   return { c, store, asked };
 }
 
-test('Spotify in the car: your top songs and Discover\'s mix, then playlists, albums, new releases (Jump back in is in Recents)', async () => {
+test('Spotify in the car: your top songs and Discover\'s mix, your playlists as tiles, then artists, albums, new releases (Jump back in is in Recents)', async () => {
   const { c } = spotifyPage();
   same((await c.ask('list', 'svc:spotify')).data.items.map(x => [x.id, x.title, x.browsable || false]), [
     ['item:spotify:liked:liked', 'Liked Songs', false], ['item:spotify:view:top', 'Your Top Songs', false], ['item:spotify:view:discover', 'Discover mix', false],
-    ['lib:spotify:playlists', 'Playlists', true], ['lib:spotify:artists', 'Artists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
+    ['item:spotify:playlist:p1', 'Road trip', false], ['lib:spotify:artists', 'Artists', true], ['lib:spotify:albums', 'Saved albums', true], ['lib:spotify:new', 'New releases', true]]);
 });
 
 test('Artists: the ones you follow, as covers (every page of 50), kept for when another service plays; a tap plays their songs', async () => {
