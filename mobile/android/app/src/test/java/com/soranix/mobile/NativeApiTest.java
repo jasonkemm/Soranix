@@ -196,20 +196,20 @@ public class NativeApiTest {
     // ---------------------------------------------------------------- the car (Android Auto)
 
     @Test public void thePageSaysItsThereThenTheCarsQuestionsReachIt() {
-        java.util.List<String> fired = new java.util.ArrayList<>();
-        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev + " " + d.optInt("req") + " " + d.optString("what") + " " + d.optString("arg")); } };
-        Call ready = call("carReady");
-        p.carReady(ready);
+        TCall ready = call("carReady");
+        api.carReady(ready);
         assertTrue(ready.done);
         assertTrue(CarBridge.ready());
         final org.json.JSONObject[] got = { null };
         CarBridge.ask("list", "tab:favs", 8000, a -> got[0] = a);
-        assertEquals(1, fired.size());
-        assertTrue(fired.get(0), fired.get(0).endsWith(" list tab:favs"));
-        int req = Integer.parseInt(fired.get(0).split(" ")[1]);
-        JSObject data = new JSObject(); data.put("style", "grid");
-        Call answer = call("carAnswer", "req", req, "data", data);
-        p.carAnswer(answer);
+        assertEquals(1, events.size());
+        Event ask = events.get(0);
+        assertEquals("carAsk", ask.name);
+        assertEquals("list", ask.data.optString("what"));
+        assertEquals("tab:favs", ask.data.optString("arg"));
+        Json data = new Json(); data.put("style", "grid");
+        TCall answer = call("carAnswer", "req", ask.data.optInt("req"), "data", data);
+        api.carAnswer(answer);
         idle();
         assertTrue(answer.done);
         assertEquals("grid", got[0].optString("style"));
@@ -217,19 +217,19 @@ public class NativeApiTest {
     }
 
     @Test public void favoritesChangedTheCarsListsAgain() {
-        Call c = call("carChanged");
-        plugin.carChanged(c);
+        TCall c = call("carChanged");
+        api.carChanged(c);
         idle();
         assertTrue("answered (no car running: nothing to refresh)", c.done);
     }
 
     @Test public void theSongsNewsCarriesTheCarsButtonsAndUpNext() throws Exception {
         PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.ensureSession(activity);
-        JSObject b = new JSObject(); b.put("id", "favorite"); b.put("label", "Add to Favorites"); b.put("icon", "favorite");
-        JSObject q = new JSObject(); q.put("id", 3); q.put("title", "B");
-        Call c = call("nowPlaying", "title", "X", "artist", "", "album", "", "art", "", "playing", true, "pos", 0, "dur", 0,
-                "buttons", new com.getcapacitor.JSArray(java.util.List.of(b)), "queue", new com.getcapacitor.JSArray(java.util.List.of(q)));
-        plugin.nowPlaying(c);
+        Json b = new Json(); b.put("id", "favorite"); b.put("label", "Add to Favorites"); b.put("icon", "favorite");
+        Json q = new Json(); q.put("id", 3); q.put("title", "B");
+        TCall c = call("nowPlaying", "title", "X", "artist", "", "album", "", "art", "", "playing", true, "pos", 0, "dur", 0,
+                "buttons", new org.json.JSONArray(java.util.List.of(b)), "queue", new org.json.JSONArray(java.util.List.of(q)));
+        api.nowPlaying(c);
         assertTrue(c.done);
         assertEquals("favorite", PlaybackService.buttons.getJSONObject(0).getString("id"));
         assertEquals("B", PlaybackService.lastQueue.get(0).getDescription().getTitle().toString());
@@ -239,23 +239,21 @@ public class NativeApiTest {
     // ---------------------------------------------------------------- a hidden page's timers (android-wake.js)
 
     @Test public void aHiddenPagesTimerIsRunByAndroid() {
-        java.util.List<String> fired = new java.util.ArrayList<>();
-        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev + ":" + d.optInt("id")); } };
-        Call c = call("wake", "id", 7, "ms", 300);
-        p.wake(c);
+        TCall c = call("wake", "id", 7, "ms", 300);
+        api.wake(c);
         assertTrue("answered at once", c.done);
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(299));
-        assertTrue("not before its time", fired.isEmpty());
+        assertTrue("not before its time", events.isEmpty());
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));
-        assertEquals(java.util.List.of("wake:7"), fired);
+        assertEquals(1, events.size());
+        assertEquals("wake", events.get(0).name);
+        assertEquals(7, events.get(0).data.optInt("id"));
     }
 
     @Test public void aTimerLongerThanAMinuteIsCutToAMinute() {
-        java.util.List<String> fired = new java.util.ArrayList<>();
-        SoranixNative p = new SoranixNative() { @Override void fire(String ev, JSObject d) { fired.add(ev); } };
-        p.wake(call("wake", "id", 1, "ms", 3600000));
+        api.wake(call("wake", "id", 1, "ms", 3600000));
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60000));
-        assertEquals(1, fired.size());
+        assertEquals(1, events.size());
     }
 
     // ---------------------------------------------------------------- kept secrets (the keystore)
@@ -472,8 +470,8 @@ public class NativeApiTest {
 
     @Test public void theMethodsThePageMayCallAreTheKnownOnes() {
         assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList(
-                "blowfish", "clearCookies", "forget", "getCookies", "hasCookie", "hiddenClose", "hiddenExec", "hiddenLoad", "hiddenOpen",
+                "blowfish", "carAnswer", "carChanged", "carReady", "clearCookies", "forget", "getCookies", "hasCookie", "hiddenClose", "hiddenExec", "hiddenLoad", "hiddenOpen",
                 "hiddenRun", "hiddenShow", "hiddenUa", "hiddenUrl", "icyTitle", "keep", "meterGain", "meterStart", "meterStop", "nowPlaying",
-                "openUrl", "outputEq", "phoneMusic", "read", "relay", "relayAllow", "setCookie")), new java.util.TreeSet<>(NativeApi.methods()));
+                "openUrl", "outputEq", "phoneMusic", "read", "relay", "relayAllow", "setCookie", "wake")), new java.util.TreeSet<>(NativeApi.methods()));
     }
 }

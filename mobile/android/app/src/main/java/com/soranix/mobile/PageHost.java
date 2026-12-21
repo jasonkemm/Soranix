@@ -184,6 +184,7 @@ final class PageHost {
     /** The player page made again (its process was stopped by Android, or it came to nothing): the hidden pages go too. */
     void restart() {
         Log.i(TAG, "the player page starts again");
+        api.pageGone();   // (the car's questions waiting for the old page)
         NativeApi.resetHidden();
         bridge.reset();
         WebView old = page;
@@ -196,6 +197,7 @@ final class PageHost {
     }
 
     private void destroy() {
+        api.pageGone();
         NativeApi.resetHidden();
         if (page != null) { ViewGroup p = (ViewGroup) page.getParent(); if (p != null) p.removeView(page); page.destroy(); page = null; }
         network.shutdownNow();

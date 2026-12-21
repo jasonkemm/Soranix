@@ -219,6 +219,8 @@ test('a player that never gets ready is given up on', async () => {
   await p.emit('media', { action: 'play' });
   await tick(150);
   assert.ok(played.length >= 30 && played.length <= 61, 'about a minute of tries at the real pace: ' + played.length);
+});
+
 test('the car\'s buttons and Up Next go with the news of what plays (android-auto.js)', async () => {
   const { p, w, ms } = androidPage();
   w.sxCarButtons = () => [{ id: 'favorite', label: 'Add to Favorites', icon: 'favorite' }];
