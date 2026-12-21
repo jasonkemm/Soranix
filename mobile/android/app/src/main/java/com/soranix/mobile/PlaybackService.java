@@ -290,20 +290,20 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     @Override
     public void onLoadChildren(@NonNull String parent, @NonNull Result<List<MediaItem>> result) {
         shown.add(parent);
-        if (CarBridge.ready()) result.detach();   // (the page answers later)
+        if (CarBridge.usable()) result.detach();   // (the page answers later)
         children(parent, getPackageName(), result::sendResult);
     }
 
     /** The car's search: the page asks every service it can (songs, albums, playlists, stations by service). */
     @Override
     public void onSearch(@NonNull String query, Bundle extras, @NonNull Result<List<MediaItem>> result) {
-        if (CarBridge.ready()) result.detach();
+        if (CarBridge.usable()) result.detach();
         search(query, getPackageName(), result::sendResult);
     }
 
     static void search(String query, String pkg, java.util.function.Consumer<List<MediaItem>> send) {
         List<MediaItem> none = new ArrayList<>();
-        if (!CarBridge.ready()) { none.add(CarItems.message(CarItems.OPEN, "Open Soranix on your phone", "Then search works")); send.accept(none); return; }
+        if (!CarBridge.usable()) { none.add(CarItems.message(CarItems.OPEN, "Open Soranix on your phone", "Then search works")); send.accept(none); return; }
         CarBridge.ask("search", query, ASK_MS, a -> {
             if (a == null) { none.add(CarItems.message(CarItems.OPEN, "Search didn't answer", "Try again")); send.accept(none); return; }
             send.accept(CarItems.of(a, pkg));
@@ -313,7 +313,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     /** A list for the car: the page's answer; no page: the one thing to do; no answer: a retry. */
     static void children(String parent, String pkg, java.util.function.Consumer<List<MediaItem>> send) {
         List<MediaItem> none = new ArrayList<>();
-        if (!CarBridge.ready()) {
+        if (!CarBridge.usable()) {
             // (the root's children must be lists: a tab with the one thing to do)
             none.add(parent.equals("root") ? new MediaItem(new MediaDescriptionCompat.Builder().setMediaId("soranix").setTitle("Soranix").build(), MediaItem.FLAG_BROWSABLE)
                     : CarItems.message(CarItems.OPEN, "Open Soranix on your phone", "Then its lists show here"));

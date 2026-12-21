@@ -41,6 +41,7 @@ public class CarTest {
         PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.buttons = new JSONArray();
         PlaybackService.ensureSession(app);
         PlaybackService.clear(app);   // (nothing plays: the statics are the last test's otherwise)
+        PageHost.forgetForTests();   // (no page, and none on its way, unless a test makes one)
         CarBridge.pageGone();
         idle();
     }
@@ -94,6 +95,34 @@ public class CarTest {
     }
 
     // ---------------------------------------------------------------- the page coming and going
+
+    // ---------------------------------------------------------------- the app was closed: the car woke it, and its page is starting
+
+    @Test public void aQuestionBeforeThePageIsReadyWaitsForItAndIsAnsweredThen() {
+        PageHost.get(app);   // (the service made the page; it has not said carReady yet)
+        final org.json.JSONObject[] got = { null }; final boolean[] done = { false };
+        CarBridge.ask("list", "tab:favs", 8000, a -> { got[0] = a; done[0] = true; });
+        idle();
+        assertTrue("nothing to ask yet", asked.isEmpty());
+        assertFalse(done[0]);
+        pageHere();   // (the page loaded)
+        assertEquals("asked as soon as the page is there", 1, asked.size());
+        CarBridge.answer(Integer.parseInt(asked.get(0).split(" ")[0]), new org.json.JSONObject());
+        idle();
+        assertTrue(done[0]);
+        assertNotNull(got[0]);
+    }
+
+    @Test public void aPageThatNeverComesGivesNoAnswerAfterTheWait() {
+        PageHost.get(app);
+        final boolean[] done = { false }; final org.json.JSONObject[] got = { new org.json.JSONObject() };
+        CarBridge.ask("list", "tab:favs", 8000, a -> { got[0] = a; done[0] = true; });
+        later(CarBridge.PAGE_WAIT_MS - 1);
+        assertFalse("still waiting for the page", done[0]);
+        later(2);
+        assertTrue(done[0]);
+        assertNull("no page in time: the car says to open Soranix", got[0]);
+    }
 
     @Test public void noPageTheCarSaysToOpenSoranix() {
         List<MediaItem> root = list("root");
