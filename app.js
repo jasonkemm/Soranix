@@ -2267,6 +2267,7 @@ function showMenuLevel(items, x, y, depth, parentRect, opts = {}) {
   }
   el.style.left = Math.max(area.x + 2, Math.min(x, area.x + area.width - W - 2)) + 'px';
   el.style.top = (parentRect ? Math.max(area.y + 2, Math.min(y, area.y + area.height - H - 2)) : menuTop(y, H, area, opts.top)) + 'px';
+  MENU.stack[depth]?.el.remove();   // (two openings of one sub-menu that were waiting for its items, a slow list: the second replaces the first, which would stay on the screen)
   MENU.stack[depth] = { el, items };
   reportShape();
   let hoverTimer = 0;
