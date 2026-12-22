@@ -240,3 +240,42 @@ test('SoundCloud: its news on the YouTube Music channel, as the desktop sends it
   assert.equal(CHROME_MAJOR, '140');
   assert.match(CH_BRANDS('140'), /"Google Chrome";v="140"/);
 });
+
+// ======================================================================== iOS: the app measures a muted copy (Meter.swift)
+
+function iosPage({ visible = true } = {}) {
+  const w = webAudio(), ticks = [], sent = [], media = new Set();
+  const doc = { visibilityState: visible ? 'visible' : 'hidden' };
+  let listened = 0;
+  const p = page({ globals: { AUD: {}, __sxEq: { media, listen: () => { listened++; return {}; } }, AudioContext: function () { return w.ctx; },
+    setInterval: fn => { ticks.push(fn); return ticks.length; }, location: { origin: 'http://127.0.0.1:8890' },
+    document: new Proxy({}, { get: (_, k) => (k === 'visibilityState' ? doc.visibilityState : undefined) }) } });
+  p.window.Capacitor.getPlatform = () => 'ios';
+  p.window.Capacitor.Plugins = { SoranixNative: { iosMeter: r => { sent.push(r); return Promise.resolve({}); }, addListener() {} } };
+  p.load('android-audio.js');
+  const player = (src, extra = {}) => { const el = { paused: false, currentSrc: src, currentTime: 30, duration: 200, ...extra }; media.add(el); return el; };
+  return { p, sent, player, doc, tick: () => ticks.forEach(f => f()), listened: () => listened };
+}
+
+test('iOS sound: the players are left alone; the app is told which stream plays and where', async () => {
+  const { p, sent, player, tick, listened } = iosPage();
+  player('blob:http://127.0.0.1:8890/x');
+  player('http://127.0.0.1:8890/silence.wav');
+  player('http://127.0.0.1:55001/secret/a?u=x', { duration: Infinity });
+  assert.equal(await p.window.audioStart(), true);
+  assert.equal(listened(), 0, 'no tap into the players');
+  tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { url: 'http://127.0.0.1:55001/secret/a?u=x', t: 30, live: true, playing: true });
+});
+
+test('iOS sound: nothing is reported while the screen is off, or nothing plays', async () => {
+  const { p, sent, player, doc, tick } = iosPage();
+  const el = player('http://a/1');
+  await p.window.audioStart();
+  doc.visibilityState = 'hidden'; tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { playing: false });
+  doc.visibilityState = 'visible'; el.paused = true; tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { playing: false });
+  el.paused = false; tick();
+  assert.equal(sent.at(-1).playing, true);
+});

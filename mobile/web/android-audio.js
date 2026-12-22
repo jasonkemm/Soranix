@@ -18,12 +18,34 @@
     window.__sxEq?.setMix(l, r, 0.02); window.sxHiddenMix?.(l, r);
   };
   window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
+  /* iOS: the page's sound goes straight to the phone, never through Web Audio (iOS silences a page's Web Audio when the screen
+     locks, and the song with it). The visualizers' numbers come from the app instead: once a second this tells it which stream the
+     page plays (a link, not a blob, not the page's own files) and where, and the app plays it muted and measures it (Meter.swift),
+     sending the same frames the hidden pages send ('hiddenAudio'). Nothing is reported while the screen is off. */
+  function iosListen() {
+    const N = window.Capacitor?.Plugins?.SoranixNative;
+    const report = () => {
+      let el = null;
+      if (document.visibilityState === 'visible') {
+        for (const e of window.__sxEq?.media || []) {
+          const u = e.currentSrc || '';
+          if (!e.paused && /^https?:/i.test(u) && !u.startsWith(location.origin + '/')) { el = e; break; }
+        }
+      }
+      const r = el ? { url: el.currentSrc, t: el.currentTime, live: !Number.isFinite(el.duration), playing: true } : { playing: false };
+      Promise.resolve(N?.iosMeter?.(r)).catch(() => {});
+    };
+    setInterval(report, 1000);
+    report();
+    const ctx = new AudioContext({ latencyHint: 'playback' });
+    return { ctx, tap: ctx.createGain() };
+  }
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
     // iOS: the page's sound goes straight to the phone, not through Web Audio: iOS suspends a page's Web Audio when the screen
     // locks (the song goes on, silent) and shows no lock screen controls for it. The visualizers move to a beat of their own.
-    if (window.Capacitor?.getPlatform?.() === 'ios') return false;
-    const { ctx, tap } = __sxEq.listen();
+    const ios = window.Capacitor?.getPlatform?.() === 'ios';
+    const { ctx, tap } = ios ? iosListen() : __sxEq.listen();
     AUD.ctx = ctx;
     AUD.mix = ctx.createGain();
     AUD.an = ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;

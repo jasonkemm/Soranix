@@ -10,6 +10,7 @@ final class NativeApi {
     private let emit: (String, String, [String: Any]) -> Void
     private var art: (url: String, image: UIImage)?
     private var commandsOn = false
+    private lazy var meter = Meter { [weak self] ev, json in self?.emit("SoranixNative", ev, json) }
     private var hush: AVAudioPlayer?   // (a silent loop, while a song plays: see keepAlive)
 
     init(emit: @escaping (String, String, [String: Any]) -> Void) {
@@ -29,6 +30,10 @@ final class NativeApi {
         case "blowfish": blowfish(call)
         case "relay": relay(call)
         case "relayAllow": relayAllow(call)
+        case "iosMeter":
+            let a = call.args
+            meter.follow(url: call.string("url"), at: a["t"] as? Double ?? 0, live: a["live"] as? Bool ?? false, playing: a["playing"] as? Bool ?? false)
+            call.resolve()
         case "meterStop", "hiddenClose": call.resolve()
         default: call.reject("\(method) is not on iOS yet")
         }

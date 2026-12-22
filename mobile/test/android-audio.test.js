@@ -160,14 +160,3 @@ test('measuring stops when the music stops, and never runs for the other service
   await prem.tick();
   assert.ok(prem.p.calls.some(([k]) => k === 'meterStop'));
 });
-
-test('iOS: the visualizers do not listen through Web Audio (iOS silences it with the screen locked): audioStart says no', async () => {
-  const { p, w } = audioPage({ service: 'ytm' });
-  let listened = 0;
-  w.__sxEq.listen = () => { listened++; return {}; };
-  w.Capacitor.getPlatform = () => 'ios';
-  assert.equal(await w.audioStart(), false);
-  assert.equal(listened, 0, 'no tap: the players stay as they are');
-  w.Capacitor.getPlatform = () => 'android';
-  await assert.rejects(async () => { await w.audioStart(); }, undefined, 'Android goes on to listen (the test page has no Web Audio)');
-});
