@@ -112,8 +112,9 @@ final class NativeApi {
             hush?.numberOfLoops = -1
             hush?.prepareToPlay()
         }
-        try? AVAudioSession.sharedInstance().setActive(true)
-        if hush?.isPlaying != true { hush?.play() }
+        // (the session is made active only when the loop starts: made active again with each now-playing update, about once a
+        //  second, it interrupted the web views' own sound each time)
+        if hush?.isPlaying != true { try? AVAudioSession.sharedInstance().setActive(true); hush?.play() }
     }
 
     // the lock screen's, headphones' and car's buttons come back to the page as its own media actions
