@@ -520,7 +520,7 @@ function setVol(v, quiet, fromRemote) {
 setInterval(() => {
   // only while a song is loaded on this player: before that, the player reports 0 and that
   // would wrongly mute Soranix
-  if (!S.player || !S.deviceId || !S.track || Date.now() - (S.volSetAt || 0) < 1000) return;
+  if (!S.player || !S.deviceId || !S.track || YT.on || Date.now() - (S.volSetAt || 0) < 1000) return;   // (YT.on: another service plays, Spotify's player is idle and says 0, which muted it)
   S.player.getVolume().then(v => {
     if (typeof v !== 'number' || Date.now() - (S.volSetAt || 0) < 1000) return;
     const pct = Math.round(v * 100);
