@@ -25,6 +25,8 @@ final class PageViewController: UIViewController {
         web.translatesAutoresizingMaskIntoConstraints = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false
+        // (no zoom: focusing a text box under 16px zooms a page in on iOS, and the page fits the screen as it is)
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
         web.isOpaque = false
         web.backgroundColor = .black
         if #available(iOS 16.4, *) { web.isInspectable = true }
@@ -38,6 +40,8 @@ final class PageViewController: UIViewController {
         users.add(bridge, name: "sx")
         // the bridge's two ends, before the page's own scripts: SxBridge (to this app) and host-bridge.js (the page's side)
         users.addUserScript(WKUserScript(source: Bridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // (and the page's own viewport says so too: the page's index.html only has width and initial-scale)
+        users.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded', () => { const m = document.querySelector('meta[name=viewport]'); if (m) m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; });", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let hb = Bundle.main.url(forResource: "host-bridge", withExtension: "js", subdirectory: "public"), var js = try? String(contentsOf: hb) {
             js = js.replacingOccurrences(of: "getPlatform: () => 'android'", with: "getPlatform: () => 'ios'")
             users.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
