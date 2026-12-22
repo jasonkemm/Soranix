@@ -139,7 +139,8 @@
       await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') });
       // the equalizer goes in too, as on the desktop (main.js puts eq-frame.js in this window), and
       // what plays is measured for the player's visualizers (sendAudio below)
-      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + AUDIO_PUMP + (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') + (mixWant ? `;window.__sxEq.setMix(${mixWant.join(',')}, 0)` : '') });
+      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + (window.Capacitor?.getPlatform?.() === 'ios' ? '' : AUDIO_PUMP) +   // (iOS: the music is not put through Web Audio, which iOS silences with the screen locked)
+         (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') + (mixWant ? `;window.__sxEq.setMix(${mixWant.join(',')}, 0)` : '') });
       v.bridged = true;
     }
     return run('ytm', `window.__sx.${fn}(...${JSON.stringify(Array.isArray(args) ? args : [])})`);

@@ -8,13 +8,15 @@ import Security
    Spotify's web session), the audio relay and the output equaliser come later. */
 final class NativeApi {
     private let emit: (String, String, [String: Any]) -> Void
+    private let host: () -> UIView?
     private var art: (url: String, image: UIImage)?
     private var commandsOn = false
     private lazy var meter = Meter { [weak self] ev, json in self?.emit("SoranixNative", ev, json) }
+    private lazy var hidden = HiddenWebs(host: { [weak self] in self?.host() }, emit: { [weak self] ev, json in self?.emit("SoranixNative", ev, json) })
     private var hush: AVAudioPlayer?   // (a silent loop, while a song plays: see keepAlive)
 
-    init(emit: @escaping (String, String, [String: Any]) -> Void) {
-        self.emit = emit
+    init(emit: @escaping (String, String, [String: Any]) -> Void, host: @escaping () -> UIView? = { nil }) {
+        self.emit = emit; self.host = host
         // (music keeps playing with the screen off and the app in the background: Info.plist's audio mode, and this)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -34,7 +36,20 @@ final class NativeApi {
             let a = call.args
             meter.follow(url: call.string("url"), at: a["t"] as? Double ?? 0, live: a["live"] as? Bool ?? false, playing: a["playing"] as? Bool ?? false, ready: a["ready"] as? Bool ?? false)
             call.resolve()
-        case "meterStop", "hiddenClose": call.resolve()
+        case "hiddenOpen":
+            hidden.open(call.string("name"), url: call.string("url"), ua: call.string("ua"), start: call.string("start")); call.resolve()
+        case "hiddenUa": hidden.userAgent(call.string("name"), call.string("ua")); call.resolve()
+        case "hiddenLoad": hidden.load(call.string("name"), call.string("url")); call.resolve()
+        case "hiddenShow": hidden.show(call.string("name"), on: call.args["on"] as? Bool ?? true); call.resolve()
+        case "hiddenClose": hidden.close(call.string("name")); call.resolve()
+        case "hiddenUrl": call.resolve(["url": hidden.url(call.string("name"))])
+        case "hiddenRun": hidden.run(call.string("name"), call.string("js", "undefined"), call)
+        case "hiddenExec": hidden.exec(call.string("name"), call.string("code"), call)
+        case "hasCookie": hidden.hasCookie(call.string("url"), call.string("cookie")) { call.resolve(["has": $0]) }
+        case "getCookies": hidden.cookieHeader(call.string("url")) { call.resolve(["cookie": $0]) }
+        case "setCookie": hidden.setCookie(call.string("url"), call.string("value")) { call.resolve() }
+        case "clearCookies": hidden.clearCookies(call.args["urls"] as? [String] ?? []) { call.resolve() }
+        case "meterStop": call.resolve()
         default: call.reject("\(method) is not on iOS yet")
         }
     }

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		9140C4840D0E3BA9F44FEF4D /* AudioRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EE2B3DB4D2F0DDEC463DBA0; };
 		128DD5566CCCD37B6798BC42 /* Meter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49015F2E4477DCF73261C567; };
+		337247E1348BEA5E9FD3C422 /* HiddenWebs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54C9407EF28E3E9B6BAB90CD; };
 		05FD82F4A780165ED2700D3D /* Blowfish.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EBC98B52C1D8BDFDF74190; };
 		06DE0555217FB065B022B1BB /* SoranixApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4C227C1FDB370EBDF80F43; };
 		CF95D57B650790FD0B992823 /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4981DEE861A361F1D0D2267; };
@@ -22,6 +23,7 @@
 /* Begin PBXFileReference section */
 		4EE2B3DB4D2F0DDEC463DBA0 /* AudioRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRelay.swift; sourceTree = "<group>"; };
 		49015F2E4477DCF73261C567 /* Meter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Meter.swift; sourceTree = "<group>"; };
+		54C9407EF28E3E9B6BAB90CD /* HiddenWebs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenWebs.swift; sourceTree = "<group>"; };
 		A7EBC98B52C1D8BDFDF74190 /* Blowfish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Blowfish.swift; sourceTree = "<group>"; };
 		EF4C227C1FDB370EBDF80F43 /* SoranixApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoranixApp.swift; sourceTree = "<group>"; };
 		A4981DEE861A361F1D0D2267 /* LocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServer.swift; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 				2C662A3EA3410F6A6FA1332A /* NativeApi.swift */,
 				4EE2B3DB4D2F0DDEC463DBA0 /* AudioRelay.swift */,
 				49015F2E4477DCF73261C567 /* Meter.swift */,
+				54C9407EF28E3E9B6BAB90CD /* HiddenWebs.swift */,
 				A7EBC98B52C1D8BDFDF74190 /* Blowfish.swift */,
 				FA685967BAA69CB4A9C14425 /* Info.plist */,
 			);
@@ -151,6 +154,7 @@
 				772C4CB9F6609BD256C1BB21 /* NativeApi.swift in Sources */,
 				9140C4840D0E3BA9F44FEF4D /* AudioRelay.swift in Sources */,
 				128DD5566CCCD37B6798BC42 /* Meter.swift in Sources */,
+				337247E1348BEA5E9FD3C422 /* HiddenWebs.swift in Sources */,
 				05FD82F4A780165ED2700D3D /* Blowfish.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

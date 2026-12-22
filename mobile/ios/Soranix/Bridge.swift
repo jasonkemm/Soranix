@@ -17,7 +17,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     """
     private weak var web: WKWebView?
     private var listening = Set<String>()
-    private lazy var native = NativeApi(emit: { [weak self] plugin, event, json in self?.emit(plugin, event, json) })
+    private lazy var native = NativeApi(emit: { [weak self] plugin, event, json in self?.emit(plugin, event, json) }, host: { [weak self] in self?.web?.superview })
 
     init(web: WKWebView) { self.web = web }
 
