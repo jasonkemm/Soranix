@@ -240,3 +240,82 @@ test('SoundCloud: its news on the YouTube Music channel, as the desktop sends it
   assert.equal(CHROME_MAJOR, '140');
   assert.match(CH_BRANDS('140'), /"Google Chrome";v="140"/);
 });
+
+// ======================================================================== iOS: the visualizers listen to a muted copy
+
+function iosPage({ visible = true } = {}) {
+  const w = webAudio(), copies = [], ticks = [];
+  w.ctx.suspend = function () { this.state = 'suspended'; return Promise.resolve(); };
+  w.ctx.createMediaElementSource = el => { const n = { kind: 'source', el, to: [], connect(x) { this.to.push(x); return x; } }; w.made.push(n); return n; };
+  w.ctx.state = 'running';
+  class Copy {
+    constructor() { this.paused = true; this.currentTime = 0; this.played = 0; copies.push(this); }
+    play() { this.paused = false; this.played++; return Promise.resolve(); }
+    pause() { this.paused = true; }
+    removeAttribute() {}
+    load() {}
+  }
+  const media = new Set();
+  const doc = { visibilityState: visible ? 'visible' : 'hidden' };
+  const p = page({ globals: { AUD: {}, __sxEq: { media }, AudioContext: function () { return w.ctx; }, Audio: Copy, setInterval: fn => { ticks.push(fn); return ticks.length; },
+    location: { origin: 'http://127.0.0.1:8890' }, document: new Proxy({}, { get: (_, k) => (k === 'visibilityState' ? doc.visibilityState : undefined) }) } });
+  p.window.Capacitor.getPlatform = () => 'ios';
+  p.load('android-audio.js');
+  const player = (src, extra = {}) => { const el = { paused: false, currentSrc: src, currentTime: 30, duration: 200, ...extra }; media.add(el); return el; };
+  return { p, w, copies, media, player, doc, tick: () => ticks.forEach(f => f()) };
+}
+
+test('iOS sound: the players are not wired; a muted copy of each stream feeds the analyser', async () => {
+  const { p, w, copies, player, tick, AUD = p?.window?.AUD } = iosPage();
+  const el = player('http://127.0.0.1:55001/secret/a?u=https%3A%2F%2Fx.p-cdn.us%2Fsong');
+  assert.equal(await p.window.audioStart(), true);
+  tick();
+  assert.equal(copies.length, 1, 'a copy of the stream');
+  assert.equal(copies[0].src, el.currentSrc);
+  assert.equal(copies[0].crossOrigin, 'anonymous');
+  assert.equal(copies[0].paused, false);
+  assert.equal(copies[0].currentTime, 30, 'at the song\'s place');
+  const src = w.made.find(n => n.kind === 'source');
+  assert.ok(src.to.length === 1 && src.to[0].kind === 'gain', 'the copy into the tap');
+  assert.ok(p.window.AUD.an.to.some(n => n.kind === 'gain' && n.gain.value === 0), 'the analyser leads somewhere: silent');
+});
+
+test('iOS sound: what is not a plain stream (a blob, the page\'s own files, a paused player) gets no copy; a copy of a copy is never made', async () => {
+  const { p, copies, player, tick } = iosPage();
+  player('blob:http://127.0.0.1:8890/abc');
+  player('http://127.0.0.1:8890/silence.wav');
+  player('http://127.0.0.1:55001/x', { paused: true });
+  await p.window.audioStart();
+  tick(); tick();
+  assert.equal(copies.length, 0);
+});
+
+test('iOS sound: another song gets a new copy; a live station is not seeked', async () => {
+  const { p, copies, player, tick } = iosPage();
+  const el = player('http://a/1');
+  await p.window.audioStart();
+  tick();
+  el.currentSrc = 'http://a/2';
+  tick();
+  assert.equal(copies.length, 2, 'a new copy for the next song');
+  assert.equal(copies[0].paused, true, 'the old one let go');
+  const live = player('http://a/radio', { duration: Infinity, currentTime: 500 });
+  tick();
+  assert.equal(copies[2].currentTime, 0, 'no place to follow: plays on from its start');
+});
+
+test('iOS sound: with the screen off the copies stop and the listening is suspended; back on, it resumes', async () => {
+  const { p, w, copies, player, doc, tick } = iosPage();
+  player('http://a/1');
+  await p.window.audioStart();
+  tick();
+  assert.equal(copies[0].paused, false);
+  doc.visibilityState = 'hidden';
+  tick();
+  assert.equal(copies[0].paused, true);
+  assert.equal(w.ctx.state, 'suspended');
+  doc.visibilityState = 'visible';
+  tick();
+  assert.equal(w.ctx.state, 'running');
+  assert.equal(copies[0].paused, false);
+});
