@@ -7662,7 +7662,7 @@ function osMedia(changed) {
     OSM.key = key;
     ms.metadata = new MediaMetadata({
       title: t.name, artist: (t.artists || []).map(a => a.name).join(', '), album: t.album?.name || '',
-      artwork: (t.album?.images || []).filter(i => i?.url).map(i => ({ src: i.url, sizes: i.width ? `${i.width}x${i.height}` : '640x640', type: 'image/jpeg' })),
+      artwork: (t.album?.images || []).filter(i => i?.url).map(i => ({ src: i.url, sizes: i.width ? `${i.width}x${i.height || i.width}` : '640x640', type: 'image/jpeg' })),
     });
   }
   const playing = !S.paused;
