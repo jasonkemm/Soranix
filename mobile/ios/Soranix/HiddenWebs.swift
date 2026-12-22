@@ -20,7 +20,11 @@ final class HiddenWebs: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
     }
 
     func open(_ name: String, url: String, ua: String, start: String) {
-        if views[name] != nil { return }
+        if let w = views[name] {
+            // (this page started again, the hidden page lived on: tell the new page where it is, as it will not hear it load)
+            emit("hiddenNav", ["name": name, "url": w.url?.absoluteString ?? url, "loaded": !w.isLoading && w.url != nil])
+            return
+        }
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []

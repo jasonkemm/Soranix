@@ -9,6 +9,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     static let shim = """
     (() => { if (window.SxBridge) return;
       const post = m => window.webkit.messageHandlers.sx.postMessage(m);
+      post({ reset: true });   // (a new page: what the old one listened to is gone)
       for (const k of ['log', 'warn', 'error']) { const o = console[k].bind(console); console[k] = (...a) => { try { post({ log: k + ': ' + a.map(x => (x && x.stack) || (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ').slice(0, 600) }); } catch {} o(...a); }; }
       addEventListener('error', e => { try { post({ log: 'EXC ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno }); } catch {} });
       addEventListener('unhandledrejection', e => { try { post({ log: 'REJECT ' + String(e.reason && (e.reason.stack || e.reason)).slice(0, 400) }); } catch {} });
@@ -17,6 +18,8 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     """
     private weak var web: WKWebView?
     private var listening = Set<String>()
+    // what was said before the page listened to it (a hidden page that loaded while this page was still starting): kept a minute, 20 at most
+    private var kept: [(plugin: String, event: String, json: String, at: Date)] = []
     private lazy var native = NativeApi(emit: { [weak self] plugin, event, json in self?.emit(plugin, event, json) }, host: { [weak self] in self?.web?.superview })
 
     init(web: WKWebView) { self.web = web }
@@ -24,8 +27,14 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any] else { return }
         if let l = m["log"] as? String { NSLog("[page] %@", l); return }
+        if m["reset"] as? Bool == true { listening.removeAll(); return }
         if m["listen"] as? Bool == true {
-            if let p = m["plugin"] as? String, let e = m["event"] as? String { listening.insert(p + "." + e) }
+            if let p = m["plugin"] as? String, let e = m["event"] as? String {
+                listening.insert(p + "." + e)
+                let due = kept.filter { $0.plugin == p && $0.event == e && Date().timeIntervalSince($0.at) < 60 }
+                kept.removeAll { $0.plugin == p && $0.event == e }
+                for k in due { js("window.__sxHost && __sxHost.emit(\(Bridge.literal(k.plugin)), \(Bridge.literal(k.event)), \(Bridge.literal(k.json)))") }
+            }
             return
         }
         guard let id = m["id"] as? String, let plugin = m["plugin"] as? String, let method = m["method"] as? String else { return }
@@ -52,8 +61,11 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     }
 
     func emit(_ plugin: String, _ event: String, _ json: [String: Any]) {
-        guard listening.contains(plugin + "." + event) else { return }
         let text = (try? JSONSerialization.data(withJSONObject: json)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        guard listening.contains(plugin + "." + event) else {
+            if event != "hiddenAudio" { kept.append((plugin, event, text, Date())); if kept.count > 20 { kept.removeFirst() } }
+            return
+        }
         js("window.__sxHost && __sxHost.emit(\(Bridge.literal(plugin)), \(Bridge.literal(event)), \(Bridge.literal(text)))")
     }
 }
