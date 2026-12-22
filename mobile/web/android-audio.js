@@ -18,52 +18,16 @@
     window.__sxEq?.setMix(l, r, 0.02); window.sxHiddenMix?.(l, r);
   };
   window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
-  /* iOS: the page's sound goes straight to the phone, not through Web Audio: iOS suspends a page's Web Audio when the screen locks
-     (the song goes on, silent) and shows no lock screen controls for it. So the visualizers listen to a muted second copy of each
-     stream the page plays itself (Pandora, radio, your server: a link, not a blob or a protected stream), only while the screen is
-     on, and the copy is dropped when it locks: the song itself is never in Web Audio. A copy follows the song's place (a live
-     station has none: it plays on from when it started). */
-  function iosTap() {
-    const ctx = new AudioContext({ latencyHint: 'playback' });
-    const tap = ctx.createGain();
-    const copies = new Map();   // the page's player -> { el: its copy, src: the address it plays }
-    const drop = c => { try { c.el.pause(); c.el.removeAttribute('src'); c.el.load(); } catch (e) { /* gone already */ } };
-    const tick = () => {
-      if (document.visibilityState === 'hidden') {
-        for (const c of copies.values()) c.el.pause();
-        if (ctx.state === 'running') ctx.suspend().catch(() => {});
-        return;
-      }
-      if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      for (const el of window.__sxEq.media) {
-        if (el.__sxCopy) continue;
-        const u = el.currentSrc || '';
-        if (el.paused || !/^https?:/i.test(u) || u.startsWith(location.origin + '/')) { copies.get(el)?.el.pause(); continue; }
-        let c = copies.get(el);
-        if (c && c.src !== u) { drop(c); copies.delete(el); c = null; }   // (another song)
-        if (!c) {
-          const a = new Audio();
-          a.__sxCopy = true; a.crossOrigin = 'anonymous'; a.src = u;
-          ctx.createMediaElementSource(a).connect(tap);
-          c = { el: a, src: u }; copies.set(el, c);
-        }
-        if (Number.isFinite(el.duration) && Math.abs(c.el.currentTime - el.currentTime) > 1.5) { try { c.el.currentTime = el.currentTime; } catch (e) { /* not seekable yet */ } }
-        if (c.el.paused) c.el.play().catch(() => {});
-      }
-    };
-    setInterval(tick, 1000);
-    tick();
-    return { ctx, tap };
-  }
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
-    const ios = window.Capacitor?.getPlatform?.() === 'ios';
-    const { ctx, tap } = ios ? iosTap() : __sxEq.listen();
+    // iOS: the page's sound goes straight to the phone, not through Web Audio: iOS suspends a page's Web Audio when the screen
+    // locks (the song goes on, silent) and shows no lock screen controls for it. The visualizers move to a beat of their own.
+    if (window.Capacitor?.getPlatform?.() === 'ios') return false;
+    const { ctx, tap } = __sxEq.listen();
     AUD.ctx = ctx;
     AUD.mix = ctx.createGain();
     AUD.an = ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;
     tap.connect(AUD.mix); AUD.mix.connect(AUD.an);
-    if (ios) { const dead = ctx.createGain(); dead.gain.value = 0; AUD.an.connect(dead); dead.connect(ctx.destination); }   // (an analyser is only run when it leads somewhere: silent)
     // The music that plays in the hidden YouTube Music page (Spotify Free, YouTube Music): that page
     // measures it with these same analyser settings and sends the numbers ~25 times a second
     // (android-hidden.js): the visualizers read them as they are, while it plays. MilkDrop and the
