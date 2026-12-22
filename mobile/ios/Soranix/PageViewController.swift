@@ -53,7 +53,7 @@ final class PageViewController: UIViewController {
         guard let root = Bundle.main.url(forResource: "public", withExtension: nil) else { fatalError("the page's files are not in the app (run node mobile/sync-web.js with SORANIX_WWW)") }
         let s = LocalServer(root: root)
         server = s
-        #if DEBUG
+        #if DEBUG && targetEnvironment(simulator)
         let page: WKWebView = web
         s.evalHandler = { js, done in
             DispatchQueue.main.async {
