@@ -36,6 +36,7 @@
       Promise.resolve(N?.iosMeter?.(r)).catch(() => {});
     };
     setInterval(report, 1000);
+    for (const ev of ['playing', 'pause', 'seeked', 'emptied', 'visibilitychange']) document.addEventListener?.(ev, () => setTimeout(report, 0), true);   // (at once when a song starts, stops or moves)
     report();
     const ctx = new AudioContext({ latencyHint: 'playback' });
     return { ctx, tap: ctx.createGain() };
