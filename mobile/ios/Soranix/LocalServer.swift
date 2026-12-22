@@ -7,6 +7,8 @@ import Network
 final class LocalServer {
     static let port: UInt16 = 8890
     private let root: URL
+    /// Debug builds only: POST /__eval with JavaScript runs it in the page and answers its result (for testing from the command line).
+    var evalHandler: ((String, @escaping (String) -> Void) -> Void)?
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "soranix.server")
 
@@ -26,6 +28,13 @@ final class LocalServer {
             guard let self = self, let data = data, let head = String(data: data, encoding: .utf8) else { c.cancel(); return }
             let line = head.split(separator: "\r\n", maxSplits: 1).first.map(String.init) ?? ""
             let parts = line.split(separator: " ")
+            #if DEBUG
+            if parts.count >= 2, parts[0] == "POST", parts[1] == "/__eval", let h = self.evalHandler {
+                let body = head.components(separatedBy: "\r\n\r\n").dropFirst().joined(separator: "\r\n\r\n")
+                h(body) { out in self.send(c, 200, "text/plain; charset=utf-8", Data(out.utf8)) }
+                return
+            }
+            #endif
             guard parts.count >= 2, parts[0] == "GET" || parts[0] == "HEAD" else { self.send(c, 405, "text/plain", Data("no".utf8)); return }
             var path = String(parts[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]).removingPercentEncoding ?? "/"
             if path.hasSuffix("/") { path += "index.html" }

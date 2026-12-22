@@ -25,6 +25,7 @@ final class NativeApi {
         case "keep": keep(call)
         case "read": read(call)
         case "forget": forget(call)
+        case "blowfish": blowfish(call)
         case "meterStop", "relayAllow", "hiddenClose": call.resolve()
         default: call.reject("\(method) is not on iOS yet")
         }
@@ -85,6 +86,14 @@ final class NativeApi {
             guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             return tell("seekto", ["seekMs": Int(e.positionTime * 1000)])
         }
+    }
+
+    // MARK: Pandora's cipher
+    private func blowfish(_ call: Call) {
+        guard let data = Blowfish.bytes(call.string("hex")) else { call.reject("Blowfish needs hex"); return }
+        do { call.resolve(["hex": Blowfish.hex(try Blowfish.run(data, key: Data(call.string("key").utf8), encrypt: call.args["encrypt"] as? Bool ?? true))]) }
+        catch Blowfish.Failure.blocks { call.reject("Blowfish needs whole 8-byte blocks") }
+        catch { call.reject("Blowfish failed: \(error)") }
     }
 
     // MARK: secrets (the Keychain: what Android keeps in its Keystore)

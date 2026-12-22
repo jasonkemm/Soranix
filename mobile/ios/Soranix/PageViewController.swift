@@ -46,6 +46,16 @@ final class PageViewController: UIViewController {
         guard let root = Bundle.main.url(forResource: "public", withExtension: nil) else { fatalError("the page's files are not in the app (run node mobile/sync-web.js with SORANIX_WWW)") }
         let s = LocalServer(root: root)
         server = s
+        #if DEBUG
+        let page: WKWebView = web
+        s.evalHandler = { js, done in
+            DispatchQueue.main.async {
+                page.callAsyncJavaScript("const v = await (async () => (\(js)))(); return typeof v === 'string' ? v : JSON.stringify(v);", arguments: [:], in: nil, in: .page) { r in
+                    switch r { case .success(let v): done("\(v)"); case .failure(let e): done("ERR \(e.localizedDescription)") }
+                }
+            }
+        }
+        #endif
         do { try s.start { [weak self] in self?.web.load(URLRequest(url: URL(string: PageViewController.address)!)) } }
         catch { NSLog("Soranix: could not start the page's server: \(error)") }
     }

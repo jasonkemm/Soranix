@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05FD82F4A780165ED2700D3D /* Blowfish.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EBC98B52C1D8BDFDF74190; };
 		06DE0555217FB065B022B1BB /* SoranixApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4C227C1FDB370EBDF80F43; };
 		CF95D57B650790FD0B992823 /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4981DEE861A361F1D0D2267; };
 		569A02D7CF9D25CE20A4C888 /* PageViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F5362505EB01F4930D192D; };
@@ -17,6 +18,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A7EBC98B52C1D8BDFDF74190 /* Blowfish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Blowfish.swift; sourceTree = "<group>"; };
 		EF4C227C1FDB370EBDF80F43 /* SoranixApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoranixApp.swift; sourceTree = "<group>"; };
 		A4981DEE861A361F1D0D2267 /* LocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServer.swift; sourceTree = "<group>"; };
 		50F5362505EB01F4930D192D /* PageViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageViewController.swift; sourceTree = "<group>"; };
@@ -57,6 +59,7 @@
 				CB219741FDAF6BDF728CB0FE /* Bridge.swift */,
 				E3D93E1E5E687807AAEA7C5A /* NativeHttp.swift */,
 				2C662A3EA3410F6A6FA1332A /* NativeApi.swift */,
+				A7EBC98B52C1D8BDFDF74190 /* Blowfish.swift */,
 				FA685967BAA69CB4A9C14425 /* Info.plist */,
 			);
 			path = Soranix;
@@ -140,6 +143,7 @@
 				3ECDA703039D4CB6C8F3976C /* Bridge.swift in Sources */,
 				FD70E2688D6EC8F10B74988A /* NativeHttp.swift in Sources */,
 				772C4CB9F6609BD256C1BB21 /* NativeApi.swift in Sources */,
+				05FD82F4A780165ED2700D3D /* Blowfish.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
