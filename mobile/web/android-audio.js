@@ -20,6 +20,9 @@
   window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
+    // iOS: the page's sound goes straight to the phone, not through Web Audio: iOS suspends a page's Web Audio when the screen
+    // locks (the song goes on, silent) and shows no lock screen controls for it. The visualizers move to a beat of their own.
+    if (window.Capacitor?.getPlatform?.() === 'ios') return false;
     const { ctx, tap } = __sxEq.listen();
     AUD.ctx = ctx;
     AUD.mix = ctx.createGain();
