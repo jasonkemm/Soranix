@@ -1,0 +1,230 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		06DE0555217FB065B022B1BB /* SoranixApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4C227C1FDB370EBDF80F43; };
+		CF95D57B650790FD0B992823 /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4981DEE861A361F1D0D2267; };
+		569A02D7CF9D25CE20A4C888 /* PageViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F5362505EB01F4930D192D; };
+		3ECDA703039D4CB6C8F3976C /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB219741FDAF6BDF728CB0FE; };
+		FD70E2688D6EC8F10B74988A /* NativeHttp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D93E1E5E687807AAEA7C5A; };
+		772C4CB9F6609BD256C1BB21 /* NativeApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C662A3EA3410F6A6FA1332A; };
+		DE5FDD414AA0875DCFA01A25 /* public in Resources */ = {isa = PBXBuildFile; fileRef = AD955CDDD40D89ACB5F8531F /* public */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		EF4C227C1FDB370EBDF80F43 /* SoranixApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoranixApp.swift; sourceTree = "<group>"; };
+		A4981DEE861A361F1D0D2267 /* LocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServer.swift; sourceTree = "<group>"; };
+		50F5362505EB01F4930D192D /* PageViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageViewController.swift; sourceTree = "<group>"; };
+		CB219741FDAF6BDF728CB0FE /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
+		E3D93E1E5E687807AAEA7C5A /* NativeHttp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHttp.swift; sourceTree = "<group>"; };
+		2C662A3EA3410F6A6FA1332A /* NativeApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeApi.swift; sourceTree = "<group>"; };
+		AD955CDDD40D89ACB5F8531F /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; name = public; path = public; sourceTree = SOURCE_ROOT; };
+		FA685967BAA69CB4A9C14425 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		0B8FE8C58B23D2288819C897 /* Soranix.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Soranix.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9F94ABADE31C9291DB8E9D4D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3AD0C33A52355CF409317851 = {
+			isa = PBXGroup;
+			children = (
+				B12EE72417474422532EC679 /* Soranix */,
+				AD955CDDD40D89ACB5F8531F /* public */,
+				FD0525E3C6CC1D59E02B0B97 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B12EE72417474422532EC679 /* Soranix */ = {
+			isa = PBXGroup;
+			children = (
+				EF4C227C1FDB370EBDF80F43 /* SoranixApp.swift */,
+				A4981DEE861A361F1D0D2267 /* LocalServer.swift */,
+				50F5362505EB01F4930D192D /* PageViewController.swift */,
+				CB219741FDAF6BDF728CB0FE /* Bridge.swift */,
+				E3D93E1E5E687807AAEA7C5A /* NativeHttp.swift */,
+				2C662A3EA3410F6A6FA1332A /* NativeApi.swift */,
+				FA685967BAA69CB4A9C14425 /* Info.plist */,
+			);
+			path = Soranix;
+			sourceTree = "<group>";
+		};
+		FD0525E3C6CC1D59E02B0B97 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0B8FE8C58B23D2288819C897 /* Soranix.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		058DE92451763E137316DF3A /* Soranix */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B3E99C95820A695EF3C00378 /* Build configuration list for PBXNativeTarget "Soranix" */;
+			buildPhases = (
+				DB8B7DCF60E1B2DD9809ACA1 /* Sources */,
+				9F94ABADE31C9291DB8E9D4D /* Frameworks */,
+				A4312C6F8E1F6FA1100F9417 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Soranix;
+			productName = Soranix;
+			productReference = 0B8FE8C58B23D2288819C897 /* Soranix.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4DC844ABCCFC0D132D087C1C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 1A0ABDB1258088E584FB0BB6 /* Build configuration list for PBXProject "Soranix" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 3AD0C33A52355CF409317851;
+			productRefGroup = FD0525E3C6CC1D59E02B0B97 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				058DE92451763E137316DF3A /* Soranix */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A4312C6F8E1F6FA1100F9417 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DE5FDD414AA0875DCFA01A25 /* public in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DB8B7DCF60E1B2DD9809ACA1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				06DE0555217FB065B022B1BB /* SoranixApp.swift in Sources */,
+				CF95D57B650790FD0B992823 /* LocalServer.swift in Sources */,
+				569A02D7CF9D25CE20A4C888 /* PageViewController.swift in Sources */,
+				3ECDA703039D4CB6C8F3976C /* Bridge.swift in Sources */,
+				FD70E2688D6EC8F10B74988A /* NativeHttp.swift in Sources */,
+				772C4CB9F6609BD256C1BB21 /* NativeApi.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		BDBC475092EF64D21C5DE60B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		80D34FDBFC214A62DA2B7427 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		40EE942D4E7DF005E21C0771 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Soranix/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.soranix.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		29B64A418306CC02D181FEE4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Soranix/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.soranix.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A0ABDB1258088E584FB0BB6 /* Build configuration list for PBXProject "Soranix" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDBC475092EF64D21C5DE60B /* Debug */,
+				80D34FDBFC214A62DA2B7427 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B3E99C95820A695EF3C00378 /* Build configuration list for PBXNativeTarget "Soranix" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				40EE942D4E7DF005E21C0771 /* Debug */,
+				29B64A418306CC02D181FEE4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4DC844ABCCFC0D132D087C1C /* Project object */;
+}
