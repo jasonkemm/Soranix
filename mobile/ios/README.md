@@ -6,10 +6,13 @@ A Swift shell around the same page the desktop and Android apps run (the page's 
 ```
 SORANIX_WWW=$PWD/public node ../sync-web.js        # from mobile/ios: copies the page into public/ (not committed)
 xcodebuild -project Soranix.xcodeproj -scheme Soranix -sdk iphonesimulator \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" build
 xcrun simctl boot "iPhone 17 Pro"; xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/Soranix.app
 xcrun simctl launch booted com.soranix.mobile
 ```
+The ad-hoc signature matters: an unsigned simulator build can't use the Keychain (error -34018, "Could not lock it"). On a device, Xcode signs with your team.
+
 Or open `Soranix.xcodeproj` in Xcode and run (copy the page first).
 
 ## What works / what doesn't yet
