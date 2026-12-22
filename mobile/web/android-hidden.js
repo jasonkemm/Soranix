@@ -114,7 +114,50 @@
   const LEAN = `;try { const st = document.createElement('style');
     st.textContent = 'html.sx-lean :is(ytmusic-nav-bar, ytmusic-guide-renderer, #guide-wrapper, ytmusic-browse-response, ytmusic-player-bar, #side-panel, ytmusic-player-queue, #related, ytmusic-tab-renderer, ytmusic-app-layout > #content) { display: none !important; }';
     document.documentElement.appendChild(st); document.documentElement.classList.add('sx-lean'); } catch (e) {}`;
-  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW + LEAN);
+  // iOS: YouTube Music asked for AAC (MP4) rather than Opus (WebM): the app decodes what it plays for the visualizers (one decoder)
+  const IOS_AAC = `;try { for (const C of [window.ManagedMediaSource, window.MediaSource]) { if (!C || !C.isTypeSupported) continue;
+    const o = C.isTypeSupported.bind(C); C.isTypeSupported = t => (/webm|opus|vp9|vp09|av01/i.test(String(t)) ? false : o(t)); } } catch (e) {}`;
+  /* iOS: what YouTube Music plays, measured by the app. iOS gives a page's Web Audio nothing of a player fed in pieces (as this
+     one is: ManagedMediaSource), so the pieces themselves (AAC in MP4, asked for above) are passed to the app as the player is
+     given them, for the stream the player is on, with where the player is, four times a second; the app decodes them and measures
+     the sound at that place (Fmp4.swift, Meter.swift). Nothing else plays, and the player is left as it is. */
+  function iosFeed() {
+    const Src = window.ManagedMediaSource || window.MediaSource, SB = window.ManagedSourceBuffer || window.SourceBuffer;
+    if (!Src || !SB || window.__sxFeed) return;
+    window.__sxFeed = 1;
+    const post = m => { try { window.webkit.messageHandlers.sxh.postMessage(Object.assign({ n: 'ytm' }, m)); } catch (e) {} };
+    const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+    const urlMs = new Map(), logOfMs = new WeakMap(), logOfSb = new WeakMap();
+    let ids = 0, cur = null;
+    const cou = URL.createObjectURL;
+    URL.createObjectURL = function (o) { const u = cou.call(this, o); try { if (o instanceof Src) urlMs.set(u, o); } catch (e) {} return u; };
+    const add = Src.prototype.addSourceBuffer;
+    Src.prototype.addSourceBuffer = function (type) {
+      const sb = add.call(this, type);
+      try { if (/^audio\/mp4/i.test(type)) { const l = { id: 'f' + (++ids), early: [], bytes: 0 }; logOfSb.set(sb, l); logOfMs.set(this, l); } } catch (e) {}
+      return sb;
+    };
+    const ap = SB.prototype.appendBuffer;
+    SB.prototype.appendBuffer = function (d) {
+      try {
+        const l = logOfSb.get(this);
+        if (l) {
+          const u = d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+          if (l === cur) post({ feed: l.id, seg: b64(u) });
+          else if (l.bytes < 8e6) { l.early.push(u.slice()); l.bytes += u.length; }   // (kept until the player is on this stream)
+        }
+      } catch (e) {}
+      return ap.apply(this, arguments);
+    };
+    setInterval(() => {
+      const v = document.querySelector('video');
+      const ms = v && (urlMs.get(v.currentSrc) || v.srcObject), l = ms && logOfMs.get(ms);
+      if (l && l !== cur) { cur = l; for (const u of l.early) post({ feed: l.id, seg: b64(u) }); l.early = []; l.bytes = 0; }
+      post({ pos: v ? v.currentTime : 0, playing: !!(v && l && l === cur && !v.paused && !v.seeking && v.readyState >= 3) });
+    }, 250);
+  }
+  const IOS_FEED = `;(${iosFeed})();`;
+  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW + LEAN + (window.Capacitor?.getPlatform?.() === 'ios' ? IOS_AAC + IOS_FEED : ''));
   async function ytm(fn, args) {
     if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
     await ytmView();

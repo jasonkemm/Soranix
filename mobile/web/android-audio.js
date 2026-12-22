@@ -75,7 +75,7 @@
         const b = atob(ev.data), n = b.length, a = new Uint8Array(n);
         for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i);
         const half = AUD.an.frequencyBinCount;
-        freqR = a.subarray(0, half); timeR = a.subarray(half); at = performance.now();
+        freqR = a.subarray(0, half); timeR = a.subarray(half); at = performance.now(); AUD.hiddenAt = at;
       } catch (e) {}
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
     });
@@ -139,7 +139,7 @@ window.skinPickFile = function () {
     if (!AUD.ok) return false;
     // iOS: only a plain stream (radio, Pandora, your server) is measured (by the app: AUD.iosFeed): quiet there is quiet; the rest
     // (YouTube Music, Spotify, local files: their sound cannot be reached) keeps the simulated beat
-    if (window.Capacitor?.getPlatform?.() === 'ios') return live || !!AUD.iosFeed;
+    if (window.Capacitor?.getPlatform?.() === 'ios') return live || !!AUD.iosFeed || (!!AUD.hiddenAt && performance.now() - AUD.hiddenAt < 1000);   // (or the app's numbers are coming: YouTube Music)
     return live || !(premium() && LS.get('sxMeter', '') !== 'yes');
   };
 })();

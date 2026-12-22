@@ -22,6 +22,12 @@ final class Meter {
     private var live: LiveDecoder?
     private var fifo = [Float]()   // (a live stream's decoded sound, taken out at the speed it plays)
     private let lock = NSLock()
+    // YouTube Music's sound (from the hidden page's player, see Fmp4.swift): decoded with its place in the song, measured at the player's place
+    private var seg: Fmp4Aac?
+    private var segId = ""
+    private var segPCM = [Float]()
+    private var segStart = 0.0, segRate = 44100.0
+    private var segPos = (t: 0.0, at: 0.0, playing: false)
     private var smooth = [Float](repeating: 0, count: 1024)
     private let setup = vDSP_create_fftsetup(11, FFTRadix(kFFTRadix2))!
     private var window = [Float](repeating: 0, count: 2048)
@@ -38,7 +44,7 @@ final class Meter {
         // (the page's address is the relay's, /secret/a?u=<the stream>: this reads the stream itself, which it may: no CORS here)
         var from = u
         if let q = u.range(of: "/a?u="), let own = URL(string: u), own.host == "127.0.0.1" { from = String(u[q.upperBound...]).removingPercentEncoding ?? u }
-        guard playing, let link = URL(string: from), UIApplication.shared.applicationState == .active else { stop(); return }
+        guard playing, let link = URL(string: from), UIApplication.shared.applicationState == .active else { stopLive(); return }
         if u == url, live != nil {
             // a song that was moved (a seek, a pause): started again, dropping what came before its place
             if !isLive, let d = live, abs(Double(played) / d.rate - t) > 3 { begin(link, u, skipping: t) }
@@ -62,10 +68,49 @@ final class Meter {
         live = d; d.start(link); start()
     }
 
-    func stop() {
+    private func stopLive() {
         live?.stop(); live = nil; url = ""
         lock.lock(); fifo.removeAll(); lock.unlock()
+        if !segWanted { timer?.cancel(); timer = nil }
+    }
+
+    func stop() {
+        segPos.playing = false
+        stopLive()
         timer?.cancel(); timer = nil
+    }
+
+    private var segWanted: Bool { segPos.playing && CACurrentMediaTime() - segPos.at < 2 }
+
+    /* from the hidden YouTube Music page: a piece of what its player is given ({ feed, seg }: base64), or where the player is
+       ({ pos, playing }), four times a second */
+    func hiddenFeed(_ m: [String: Any]) {
+        if let id = m["feed"] as? String, let b64 = m["seg"] as? String, let d = Data(base64Encoded: b64) {
+            let bytes = [UInt8](d)
+            queue.async { [weak self] in
+                guard let self else { return }
+                if id != self.segId {
+                    self.segId = id
+                    self.seg = Fmp4Aac { [weak self] t0, pcm, rate in self?.segSound(t0, pcm, rate) }
+                    self.lock.lock(); self.segPCM.removeAll(); self.lock.unlock()
+                }
+                self.seg?.feed(bytes)
+            }
+        }
+        if let t = m["pos"] as? Double {
+            segPos = (t, CACurrentMediaTime(), (m["playing"] as? Bool ?? false) && UIApplication.shared.applicationState == .active)
+            if segPos.playing { start() }
+        }
+    }
+
+    // decoded sound with its place in the song: added on when it follows what is there, otherwise it starts afresh (a seek)
+    private func segSound(_ t0: Double, _ pcm: [Float], _ rate: Double) {
+        lock.lock(); defer { lock.unlock() }
+        let end = segStart + Double(segPCM.count) / segRate
+        if segPCM.isEmpty || rate != segRate || abs(t0 - end) > 0.15 { segPCM = pcm; segStart = t0; segRate = rate }
+        else { segPCM.append(contentsOf: pcm) }
+        let most = Int(rate * 120)   // (two minutes kept at most: what is far behind goes)
+        if segPCM.count > most { let k = segPCM.count - most; segPCM.removeFirst(k); segStart += Double(k) / rate }
     }
 
     private func start() {
@@ -89,11 +134,25 @@ final class Meter {
             for v in fifo.prefix(n) { ring[wrote % 2048] = v; wrote += 1 }
             fifo.removeFirst(n); played += n
         }
-        if wrote < 2048 { lock.unlock(); return }
         var x = [Float](repeating: 0, count: 2048)
-        let start = wrote % 2048
-        for i in 0..<2048 { x[i] = ring[(start + i) % 2048] }
-        lock.unlock()
+        if live == nil {
+            // YouTube Music: the 2048 samples that end at the player's place now
+            guard segWanted else {
+                lock.unlock()
+                if !segWanted && live == nil { DispatchQueue.main.async { [weak self] in if let s = self, !s.segWanted, s.live == nil { s.timer?.cancel(); s.timer = nil } } }
+                return
+            }
+            let now = segPos.t + (CACurrentMediaTime() - segPos.at)
+            let end = Int((now - segStart) * segRate)
+            guard end >= 2048, end <= segPCM.count else { lock.unlock(); return }
+            for i in 0..<2048 { x[i] = segPCM[end - 2048 + i] }
+            lock.unlock()
+        } else {
+            if wrote < 2048 { lock.unlock(); return }
+            let start = wrote % 2048
+            for i in 0..<2048 { x[i] = ring[(start + i) % 2048] }
+            lock.unlock()
+        }
         var bytes = [UInt8](repeating: 0, count: 3072)
         for i in 0..<2048 { bytes[1024 + i] = UInt8(max(0, min(255, 128 + 128 * x[i]))) }   // (the waveform, as an AnalyserNode gives it)
         var w = [Float](repeating: 0, count: 2048)

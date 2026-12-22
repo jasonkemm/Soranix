@@ -12,7 +12,11 @@ final class NativeApi {
     private var art: (url: String, image: UIImage)?
     private var commandsOn = false
     private lazy var meter = Meter { [weak self] ev, json in self?.emit("SoranixNative", ev, json) }
-    private lazy var hidden = HiddenWebs(host: { [weak self] in self?.host() }, emit: { [weak self] ev, json in self?.emit("SoranixNative", ev, json) })
+    private lazy var hidden: HiddenWebs = {
+        let h = HiddenWebs(host: { [weak self] in self?.host() }, emit: { [weak self] ev, json in self?.emit("SoranixNative", ev, json) })
+        h.feed = { [weak self] m in self?.meter.hiddenFeed(m) }
+        return h
+    }()
     private var hush: AVAudioPlayer?   // (a silent loop, while a song plays: see keepAlive)
 
     init(emit: @escaping (String, String, [String: Any]) -> Void, host: @escaping () -> UIView? = { nil }) {

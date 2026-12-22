@@ -9,6 +9,7 @@ import WebKit
 final class HiddenWebs: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let host: () -> UIView?
     private let emit: (String, [String: Any]) -> Void
+    var feed: (([String: Any]) -> Void)?   // (what the YouTube Music page's player is given, and where it is: Meter)
     private var views: [String: WKWebView] = [:]
     private var runs: [String: Call] = [:]
 
@@ -90,6 +91,7 @@ final class HiddenWebs: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
         guard let b = m.body as? [String: Any] else { return }
         if let id = b["done"] as? String { runs.removeValue(forKey: id)?.resolve(["json": b["json"] as? String ?? "{}"]) }
         else if let a = b["audio"] as? String { emit("hiddenAudio", ["data": a]) }
+        else if b["feed"] != nil || b["pos"] != nil { feed?(b) }
     }
 
     // ---- where the pages are, and when they've loaded
