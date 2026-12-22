@@ -40,6 +40,9 @@ final class PageViewController: UIViewController {
         users.add(bridge, name: "sx")
         // the bridge's two ends, before the page's own scripts: SxBridge (to this app) and host-bridge.js (the page's side)
         users.addUserScript(WKUserScript(source: Bridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // the page's sound is played, as music: the lock screen and the Home button don't stop it (the page's equalizer is Web Audio,
+        // which WebKit plays as an ambient sound unless told: "auto" mutes with the screen)
+        users.addUserScript(WKUserScript(source: "try { navigator.audioSession.type = 'playback'; } catch (e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // (and the page's own viewport says so too: the page's index.html only has width and initial-scale)
         users.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded', () => { const m = document.querySelector('meta[name=viewport]'); if (m) m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; });", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let hb = Bundle.main.url(forResource: "host-bridge", withExtension: "js", subdirectory: "public"), var js = try? String(contentsOf: hb) {
