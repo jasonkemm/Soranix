@@ -10,6 +10,7 @@ final class NativeApi {
     private let emit: (String, String, [String: Any]) -> Void
     private var art: (url: String, image: UIImage)?
     private var commandsOn = false
+    private var hush: AVAudioPlayer?   // (a silent loop, while a song plays: see keepAlive)
 
     init(emit: @escaping (String, String, [String: Any]) -> Void) {
         self.emit = emit
@@ -46,7 +47,7 @@ final class NativeApi {
         DispatchQueue.main.async {
             self.commands()
             let center = MPNowPlayingInfoCenter.default()
-            if title.isEmpty { center.nowPlayingInfo = nil; center.playbackState = .stopped; call.resolve(); return }
+            if title.isEmpty { center.nowPlayingInfo = nil; center.playbackState = .stopped; self.keepAlive(false); call.resolve(); return }
             let playing = call.args["playing"] as? Bool ?? false
             let ms = { (k: String) -> Double in (call.args[k] as? Double ?? Double(call.args[k] as? Int ?? 0)) / 1000 }
             var info: [String: Any] = [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: call.string("artist"), MPMediaItemPropertyAlbumTitle: call.string("album"),
@@ -56,6 +57,7 @@ final class NativeApi {
             if let a = self.art, a.url == artUrl { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: a.image.size) { _ in a.image } }
             center.nowPlayingInfo = info
             center.playbackState = playing ? .playing : .paused
+            self.keepAlive(playing)
             call.resolve()
             if !artUrl.isEmpty, self.art?.url != artUrl, let url = URL(string: artUrl), url.scheme?.hasPrefix("http") == true {
                 URLSession.shared.dataTask(with: url) { data, _, _ in
@@ -69,6 +71,25 @@ final class NativeApi {
                 }.resume()
             }
         }
+    }
+
+    /* The songs play in the web view's own process; iOS hands the lock screen and Control Center to the app that is playing
+       audio itself. While a song plays, the app plays a silent loop of its own: it is the music app, its now-playing info and
+       its buttons (MPRemoteCommandCenter) are the ones shown, and it is kept running with the screen locked. */
+    private func keepAlive(_ on: Bool) {
+        if !on { hush?.pause(); return }
+        if hush == nil {
+            let sr = 8000, n = sr, d = NSMutableData()
+            func u32(_ v: Int) { var x = UInt32(v).littleEndian; d.append(&x, length: 4) }
+            func u16(_ v: Int) { var x = UInt16(v).littleEndian; d.append(&x, length: 2) }
+            d.append(Data("RIFF".utf8)); u32(36 + n * 2); d.append(Data("WAVEfmt ".utf8)); u32(16); u16(1); u16(1); u32(sr); u32(sr * 2); u16(2); u16(16)
+            d.append(Data("data".utf8)); u32(n * 2); d.append(Data(count: n * 2))
+            hush = try? AVAudioPlayer(data: d as Data)
+            hush?.numberOfLoops = -1
+            hush?.prepareToPlay()
+        }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if hush?.isPlaying != true { hush?.play() }
     }
 
     // the lock screen's, headphones' and car's buttons come back to the page as its own media actions

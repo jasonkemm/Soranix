@@ -18,8 +18,6 @@ window.sxWarn = (what, e) => { const m = what + ': ' + (e?.message || e); consol
    (PlaybackService.java), which also keeps the music going with the screen off. Its buttons,
    and headphone and Bluetooth buttons, come back as the page's own media actions. */
 (() => {
-  // (iOS: the web view's own media session shows the lock screen and Control Center, and takes the headphone and car buttons: left as it is)
-  if (window.Capacitor?.getPlatform?.() === 'ios') return;
   const N = () => window.Capacitor?.Plugins?.SoranixNative;
   const handlers = {};
   let meta = null, state = 'none', pos = { position: 0, duration: 0 }, last = '';
