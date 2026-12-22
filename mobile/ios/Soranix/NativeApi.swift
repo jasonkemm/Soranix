@@ -26,7 +26,9 @@ final class NativeApi {
         case "read": read(call)
         case "forget": forget(call)
         case "blowfish": blowfish(call)
-        case "meterStop", "relayAllow", "hiddenClose": call.resolve()
+        case "relay": relay(call)
+        case "relayAllow": relayAllow(call)
+        case "meterStop", "hiddenClose": call.resolve()
         default: call.reject("\(method) is not on iOS yet")
         }
     }
@@ -86,6 +88,18 @@ final class NativeApi {
             guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             return tell("seekto", ["seekMs": Int(e.positionTime * 1000)])
         }
+    }
+
+    // MARK: the audio relay (AudioRelay.swift)
+    private func relay(_ call: Call) {
+        DispatchQueue.global().async {
+            do { call.resolve(["base": try AudioRelay.shared.base()]) } catch { call.reject("Audio relay failed: \(error.localizedDescription)") }
+        }
+    }
+    private func relayAllow(_ call: Call) {
+        let h = call.string("host")
+        if !h.isEmpty { AudioRelay.shared.allow(h) }
+        call.resolve()
     }
 
     // MARK: Pandora's cipher
