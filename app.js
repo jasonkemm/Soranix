@@ -325,11 +325,27 @@ function ready() {
   if (!S.activated) { S.activated = true; S.player.activateElement?.(); }
   return true;
 }
-async function playBody(body) {
+/* After a long sleep Spotify can forget this player: it goes on playing what it had, but is no longer
+   a device ("Device not found" for anything asked of it). Connecting it again registers it (same id). */
+function reconnectPlayer() {
+  const p = S.player;
+  if (!p) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const done = ok => { clearTimeout(tm); p.removeListener('ready', on); resolve(ok); };
+    const on = () => done(true), tm = setTimeout(() => done(false), 10000);
+    p.addListener('ready', on);
+    p.disconnect();
+    setTimeout(() => p.connect(), 1000);
+  });
+}
+async function playBody(body, retried) {
   if (!ready()) return;
   if (typeof spfOn === 'function' && spfOn()) return spfPlayBody(body);
   try { await api(`/me/player/play?device_id=${S.deviceId}`, { method: 'PUT', body }); S.stopped = false; }
-  catch (e) { showMsg('ERROR: ' + e.message.toUpperCase(), 3500); libStatus('Could not play: ' + e.message); }
+  catch (e) {
+    if (!retried && /device not found/i.test(e.message) && await reconnectPlayer()) return playBody(body, true);
+    showMsg('ERROR: ' + e.message.toUpperCase(), 3500); libStatus('Could not play: ' + e.message);
+  }
 }
 /* The playlist window is the source of truth (like the classic players): we hand Spotify
    the exact songs around the chosen row, and jump to that row by position. */

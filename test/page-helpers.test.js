@@ -138,3 +138,40 @@ test('Spotify\'s "no list was loaded" (a pause with nothing loaded) is no error 
   p.fn({ message: 'Playback error' });
   assert.equal(shown, 1, 'a real refusal is still shown');
 });
+
+// Spotify forgets the player after a long sleep ("Device not found"): playBody connects it again and asks once more
+const reconnectPlayerSrc = /^function reconnectPlayer\(\) \{[\s\S]*?\n\}/m.exec(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'))[0];
+const playBodySrc = /^async function playBody\(body, retried\) \{[\s\S]*?\n\}/m.exec(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'))[0];
+function playRig({ failures = 1, readyAfterConnect = true } = {}) {
+  const log = [], S = { deviceId: 'd1', stopped: true };
+  const handlers = {};
+  S.player = {
+    addListener: (e, f) => { handlers[e] = f; }, removeListener: e => { delete handlers[e]; },
+    disconnect: () => log.push('disconnect'),
+    connect: () => { log.push('connect'); if (readyAfterConnect) setTimeout(() => handlers.ready?.({ device_id: 'd1' }), 0); },
+  };
+  let calls = 0;
+  const api = async () => { calls++; log.push('play'); if (calls <= failures) throw new Error('Device not found'); };
+  const run = new Function('S', 'api', 'ready', 'showMsg', 'libStatus', 'setTimeout', 'clearTimeout',
+    `${reconnectPlayerSrc}\n${playBodySrc}\nreturn playBody;`)(S, api, () => true, m => log.push('msg:' + m), m => log.push('status:' + m), (f, ms) => setTimeout(f, ms === 1000 ? 5 : ms === 10000 ? 500 : ms), clearTimeout);
+  return { run, log, S };
+}
+test('play: "Device not found" (Spotify forgot the player): connected again, then played', async () => {
+  const r = playRig();
+  await r.run({ context_uri: 'spotify:playlist:x' });
+  assert.deepEqual(r.log, ['play', 'disconnect', 'connect', 'play']);
+  assert.equal(r.S.stopped, false);
+});
+test('play: still "Device not found" after connecting again: said, not asked over and over', async () => {
+  const r = playRig({ failures: 9 });
+  await r.run({ context_uri: 'spotify:playlist:x' });
+  assert.equal(r.log.filter(x => x === 'play').length, 2);
+  assert.ok(r.log.some(x => x.startsWith('msg:ERROR: DEVICE NOT FOUND')));
+});
+test('play: another error is shown at once, without connecting again', async () => {
+  const log = [];
+  const run = new Function('S', 'api', 'ready', 'showMsg', 'libStatus',
+    `${reconnectPlayerSrc}\n${playBodySrc}\nreturn playBody;`)({ deviceId: 'd1', player: { disconnect: () => log.push('disconnect') } }, async () => { throw new Error('Forbidden'); }, () => true, m => log.push(m), () => {});
+  await run({});
+  assert.deepEqual(log, ['ERROR: FORBIDDEN']);
+});
