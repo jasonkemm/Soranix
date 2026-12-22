@@ -16,6 +16,8 @@ final class Meter {
     private var ring = [Float](repeating: 0, count: 2048)
     private var wrote = 0
     private var played = 0   // (samples taken out so far: where in the song the measuring is)
+    private var anchor = (t: 0.0, at: 0.0)   // (the page's place in the song when it last said, and the clock then)
+    private var ready = false                // (the page's player is making sound, not buffering)
     private var skip = 0      // (samples to drop first: to catch up with the song's place)
     private var live: LiveDecoder?
     private var fifo = [Float]()   // (a live stream's decoded sound, taken out at the speed it plays)
@@ -31,7 +33,8 @@ final class Meter {
     }
 
     /* the page's report, once a second: the stream it plays (nothing: it plays none), its place, and whether it is live */
-    func follow(url u: String, at t: Double, live isLive: Bool, playing: Bool) {
+    func follow(url u: String, at t: Double, live isLive: Bool, playing: Bool, ready r: Bool) {
+        anchor = (t, CACurrentMediaTime()); ready = playing && r
         // (the page's address is the relay's, /secret/a?u=<the stream>: this reads the stream itself, which it may: no CORS here)
         var from = u
         if let q = u.range(of: "/a?u="), let own = URL(string: u), own.host == "127.0.0.1" { from = String(u[q.upperBound...]).removingPercentEncoding ?? u }
@@ -75,9 +78,16 @@ final class Meter {
 
     private func frame() {
         lock.lock()
+        // the sound is taken out at the page's own place in the song (what it plays now), never ahead of it, and only while it plays
         if let d = live {
-            let n = Int(d.rate * 0.04)
-            if fifo.count >= n { for v in fifo.prefix(n) { ring[wrote % 2048] = v; wrote += 1 }; fifo.removeFirst(n); played += n }
+            guard ready else { lock.unlock(); return }
+            let target = Int((anchor.t + (CACurrentMediaTime() - anchor.at)) * d.rate)
+            var need = target - played
+            if need > Int(d.rate * 1.5) { let drop = min(need - Int(d.rate * 0.2), fifo.count); fifo.removeFirst(drop); played += drop; need = target - played }   // (behind: catch up)
+            let n = min(max(need, 0), fifo.count)
+            if n == 0 { lock.unlock(); return }
+            for v in fifo.prefix(n) { ring[wrote % 2048] = v; wrote += 1 }
+            fifo.removeFirst(n); played += n
         }
         if wrote < 2048 { lock.unlock(); return }
         var x = [Float](repeating: 0, count: 2048)

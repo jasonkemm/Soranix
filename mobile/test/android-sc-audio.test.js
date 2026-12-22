@@ -253,7 +253,7 @@ function iosPage({ visible = true } = {}) {
   p.window.Capacitor.getPlatform = () => 'ios';
   p.window.Capacitor.Plugins = { SoranixNative: { iosMeter: r => { sent.push(r); return Promise.resolve({}); }, addListener() {} } };
   p.load('android-audio.js');
-  const player = (src, extra = {}) => { const el = { paused: false, currentSrc: src, currentTime: 30, duration: 200, ...extra }; media.add(el); return el; };
+  const player = (src, extra = {}) => { const el = { paused: false, currentSrc: src, currentTime: 30, duration: 200, readyState: 4, seeking: false, ...extra }; media.add(el); return el; };
   return { p, sent, player, doc, tick: () => ticks.forEach(f => f()), listened: () => listened };
 }
 
@@ -265,7 +265,7 @@ test('iOS sound: the players are left alone; the app is told which stream plays 
   assert.equal(await p.window.audioStart(), true);
   assert.equal(listened(), 0, 'no tap into the players');
   tick();
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { url: 'http://127.0.0.1:55001/secret/a?u=x', t: 30, live: true, playing: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { url: 'http://127.0.0.1:55001/secret/a?u=x', t: 30, live: true, playing: true, ready: true });
 });
 
 test('iOS sound: nothing is reported while the screen is off, or nothing plays', async () => {
@@ -278,4 +278,14 @@ test('iOS sound: nothing is reported while the screen is off, or nothing plays',
   assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { playing: false });
   el.paused = false; tick();
   assert.equal(sent.at(-1).playing, true);
+});
+
+test('iOS sound: a player still buffering is reported as not ready (the app holds the measuring until it makes sound)', async () => {
+  const { p, sent, player, tick } = iosPage();
+  const el = player('http://a/1', { readyState: 1, currentTime: 0 });
+  await p.window.audioStart();
+  tick();
+  assert.equal(sent.at(-1).ready, false);
+  el.readyState = 4; el.currentTime = 0.4; tick();
+  assert.equal(sent.at(-1).ready, true);
 });

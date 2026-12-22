@@ -32,7 +32,7 @@ final class NativeApi {
         case "relayAllow": relayAllow(call)
         case "iosMeter":
             let a = call.args
-            meter.follow(url: call.string("url"), at: a["t"] as? Double ?? 0, live: a["live"] as? Bool ?? false, playing: a["playing"] as? Bool ?? false)
+            meter.follow(url: call.string("url"), at: a["t"] as? Double ?? 0, live: a["live"] as? Bool ?? false, playing: a["playing"] as? Bool ?? false, ready: a["ready"] as? Bool ?? false)
             call.resolve()
         case "meterStop", "hiddenClose": call.resolve()
         default: call.reject("\(method) is not on iOS yet")

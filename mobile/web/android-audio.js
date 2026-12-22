@@ -32,11 +32,11 @@
           if (!e.paused && /^https?:/i.test(u) && !u.startsWith(location.origin + '/')) { el = e; break; }
         }
       }
-      const r = el ? { url: el.currentSrc, t: el.currentTime, live: !Number.isFinite(el.duration), playing: true } : { playing: false };
+      const r = el ? { url: el.currentSrc, t: el.currentTime, live: !Number.isFinite(el.duration), playing: true, ready: el.readyState >= 3 && !el.seeking && el.currentTime > 0 } : { playing: false };
       Promise.resolve(N?.iosMeter?.(r)).catch(() => {});
     };
     setInterval(report, 1000);
-    for (const ev of ['playing', 'pause', 'seeked', 'emptied', 'visibilitychange']) document.addEventListener?.(ev, () => setTimeout(report, 0), true);   // (at once when a song starts, stops or moves)
+    for (const ev of ['playing', 'pause', 'waiting', 'seeking', 'seeked', 'timeupdate', 'emptied', 'visibilitychange']) document.addEventListener?.(ev, () => setTimeout(report, 0), true);   // (at once when a song starts, stops or moves)
     report();
     const ctx = new AudioContext({ latencyHint: 'playback' });
     return { ctx, tap: ctx.createGain() };
