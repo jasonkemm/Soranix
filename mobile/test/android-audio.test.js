@@ -160,3 +160,12 @@ test('measuring stops when the music stops, and never runs for the other service
   await prem.tick();
   assert.ok(prem.p.calls.some(([k]) => k === 'meterStop'));
 });
+
+test('iOS: quiet is quiet only for a stream the app measures; YouTube Music and the rest keep the simulated beat', () => {
+  const { w } = audioPage({ service: 'ytm', heard: false });
+  w.Capacitor.getPlatform = () => 'ios';
+  w.AUD.iosFeed = false;
+  assert.equal(w.audioLive(), false, 'not measured: simulated');
+  w.AUD.iosFeed = true;
+  assert.equal(w.audioLive(), true, 'measured by the app: quiet is quiet');
+});

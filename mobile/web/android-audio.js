@@ -32,6 +32,7 @@
           if (!e.paused && /^https?:/i.test(u) && !u.startsWith(location.origin + '/')) { el = e; break; }
         }
       }
+      AUD.iosFeed = !!el;
       const r = el ? { url: el.currentSrc, t: el.currentTime, live: !Number.isFinite(el.duration), playing: true, ready: el.readyState >= 3 && !el.seeking && el.currentTime > 0 } : { playing: false };
       Promise.resolve(N?.iosMeter?.(r)).catch(() => {});
     };
@@ -136,6 +137,9 @@ window.skinPickFile = function () {
   audioLive = function () {
     const live = heard();
     if (!AUD.ok) return false;
+    // iOS: only a plain stream (radio, Pandora, your server) is measured (by the app: AUD.iosFeed): quiet there is quiet; the rest
+    // (YouTube Music, Spotify, local files: their sound cannot be reached) keeps the simulated beat
+    if (window.Capacitor?.getPlatform?.() === 'ios') return live || !!AUD.iosFeed;
     return live || !(premium() && LS.get('sxMeter', '') !== 'yes');
   };
 })();
