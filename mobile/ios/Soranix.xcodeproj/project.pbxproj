@@ -19,6 +19,7 @@
 		FD70E2688D6EC8F10B74988A /* NativeHttp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D93E1E5E687807AAEA7C5A; };
 		772C4CB9F6609BD256C1BB21 /* NativeApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C662A3EA3410F6A6FA1332A; };
 		DE5FDD414AA0875DCFA01A25 /* public in Resources */ = {isa = PBXBuildFile; fileRef = AD955CDDD40D89ACB5F8531F /* public */; };
+		3585C6D71C7268537D59E174 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F5A261FD5F9801C4450B8E3A /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +35,7 @@
 		E3D93E1E5E687807AAEA7C5A /* NativeHttp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHttp.swift; sourceTree = "<group>"; };
 		2C662A3EA3410F6A6FA1332A /* NativeApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeApi.swift; sourceTree = "<group>"; };
 		AD955CDDD40D89ACB5F8531F /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; name = public; path = public; sourceTree = SOURCE_ROOT; };
+		F5A261FD5F9801C4450B8E3A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FA685967BAA69CB4A9C14425 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		0B8FE8C58B23D2288819C897 /* Soranix.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Soranix.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -69,6 +71,7 @@
 				2C662A3EA3410F6A6FA1332A /* NativeApi.swift */,
 				4EE2B3DB4D2F0DDEC463DBA0 /* AudioRelay.swift */,
 				49015F2E4477DCF73261C567 /* Meter.swift */,
+				F5A261FD5F9801C4450B8E3A /* Assets.xcassets */,
 				608304CE480F0C3951EE2D3B /* Fmp4.swift */,
 				54C9407EF28E3E9B6BAB90CD /* HiddenWebs.swift */,
 				A7EBC98B52C1D8BDFDF74190 /* Blowfish.swift */,
@@ -139,6 +142,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DE5FDD414AA0875DCFA01A25 /* public in Resources */,
+				3585C6D71C7268537D59E174 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,6 +201,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Soranix/Info.plist;
@@ -212,6 +217,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Soranix/Info.plist;
