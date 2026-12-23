@@ -10,11 +10,12 @@ const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
 const same = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), msg);
 
 // a page with android-hidden.js; answer(js): what the hidden page answers a script with
-function hiddenPage({ answer = () => ({ v: 'ok' }), cookie = true, platform = 'Linux aarch64', run } = {}) {
+function hiddenPage({ answer = () => ({ v: 'ok' }), cookie = true, platform = 'Linux aarch64', run, ios = false, userAgent } = {}) {
   const ran = [];
   const p = page({
     files: { 'hidden/ytm-start.js': '/*ytm start*/', 'hidden/spw-start.js': '/*spw start*/', 'ytm-bridge.js': '/*bridge*/', 'eq-frame.js': '/*eq*/', 'ios-feed.js': '/*ios feed*/' },
-    globals: { navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/158.0.8127.92 Mobile Safari/537.36', platform } },
+    globals: { navigator: { userAgent: userAgent || 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/158.0.8127.92 Mobile Safari/537.36', platform },
+      ...(ios ? { Capacitor: { getPlatform: () => 'ios' } } : {}) },
     native: {
       hiddenRun: run || (({ name, js }) => { ran.push([name, js]); return { json: JSON.stringify(answer(js, name)) }; }),
       hasCookie: () => ({ has: cookie }),
@@ -266,4 +267,9 @@ test('Android: no ios-feed.js, and the pump goes in', async () => {
   await withLoad(h, 'ytm', YTM, () => h.w.desktop.ytm('search', ['blue']));
   assert.ok(!h.p.called('hiddenOpen')[0].start.includes('ios feed'));
   assert.ok(h.p.called('hiddenExec').some(c => c.code.includes('__sxPump')));
+});
+
+test('iOS: the hidden pages say they are desktop Safari, the engine they really run on (as Chrome, YouTube stopped songs after a minute)', () => {
+  const { w } = hiddenPage({ ios: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148' });
+  assert.equal(w.sxHidden.UA, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15');
 });

@@ -16,7 +16,12 @@
   // "Linux armv8l", "Linux x86_64"), its own Chrome version: a desktop name that agrees with what
   // the page can see of the device. (A Windows name didn't: YouTube's player check failed, and
   // it stopped every song after about 43 s.) HiddenWebs.java sends the details to match.
-  const UA = `Mozilla/5.0 (X11; ${/^Linux [\w.-]+$/.test(navigator.platform) ? navigator.platform : 'Linux aarch64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  // iOS: desktop Safari on a Mac (what an iPad's Safari says too), the browser this engine really is. Named as Chrome, YouTube's
+  // player check failed and it stopped sending music after about a minute (the song stalled at ~70 s).
+  const iosV = (/OS (\d+)_(\d+)/.exec(navigator.userAgent) || []).slice(1).join('.') || '18.0';
+  const UA = window.Capacitor?.getPlatform?.() === 'ios'
+    ? `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${iosV} Safari/605.1.15`
+    : `Mozilla/5.0 (X11; ${/^Linux [\w.-]+$/.test(navigator.platform) ? navigator.platform : 'Linux aarch64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const text = async f => (await fetch(f)).text();
   const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }
