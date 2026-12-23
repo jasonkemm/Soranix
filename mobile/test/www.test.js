@@ -30,7 +30,7 @@ test('Plex\'s page (plex.js) is in the app', () => {
 
 // (host-bridge.js is not a <script> of the page: the app adds it to the page itself, before the
 //  page's own scripts, as the page's way to Android; it has to be packed all the same)
-const ADDED_BY_THE_APP = ['host-bridge.js'];
+const ADDED_BY_THE_APP = ['host-bridge.js', 'ios-feed.js'];   // (ios-feed.js: put into the hidden YouTube Music page on iOS, android-hidden.js)
 test('every Android piece (mobile/web) is loaded by the page, or added by the app', () => {
   const pieces = fs.readdirSync(path.join(__dirname, '..', 'web')).filter(f => /\.(js|css)$/.test(f));
   const unused = pieces.filter(f => !ADDED_BY_THE_APP.includes(f) && !html.includes(`"${f}"`));
