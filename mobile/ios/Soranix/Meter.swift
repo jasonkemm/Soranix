@@ -11,6 +11,7 @@ import UIKit
 final class Meter {
     private let emit: (String, [String: Any]) -> Void
     private let queue = DispatchQueue(label: "soranix.meter")
+    private let decoding = DispatchQueue(label: "soranix.meter.decode")   // (YouTube's pieces: decoded apart from the frames, which a 10 s piece held up)
     private var url = ""
     private var timer: DispatchSourceTimer?
     private var ring = [Float](repeating: 0, count: 2048)
@@ -87,7 +88,7 @@ final class Meter {
     func hiddenFeed(_ m: [String: Any]) {
         if let id = m["feed"] as? String, let b64 = m["seg"] as? String, let d = Data(base64Encoded: b64) {
             let bytes = [UInt8](d)
-            queue.async { [weak self] in
+            decoding.async { [weak self] in
                 guard let self else { return }
                 if id != self.segId {
                     self.segId = id

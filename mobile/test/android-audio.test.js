@@ -169,3 +169,17 @@ test('iOS: quiet is quiet only for a stream the app measures; YouTube Music and 
   w.AUD.iosFeed = true;
   assert.equal(w.audioLive(), true, 'measured by the app: quiet is quiet');
 });
+
+test('iOS: the page\'s silent sound for the media controls is never played (it interrupted the hidden YouTube page)', async () => {
+  const played = [];
+  const { page } = require('./harness');
+  const p = page({ globals: { AUD: {}, silentTrack: () => ({ play: () => { played.push(1); return Promise.resolve(); }, pause() {} }) } });
+  p.window.Capacitor.getPlatform = () => 'ios';
+  p.load('android-audio.js');
+  await p.window.silentTrack().play();
+  p.window.silentTrack().pause();
+  assert.equal(played.length, 0);
+  const a = page({ globals: { AUD: {}, silentTrack: () => ({ play: () => { played.push(1); return Promise.resolve(); }, pause() {} }) } }).load('android-audio.js');
+  await a.window.silentTrack().play();
+  assert.equal(played.length, 1, 'Android keeps it');
+});

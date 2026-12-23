@@ -85,6 +85,11 @@
   };
 })();
 
+/* iOS: the page's silent sound for the system's media controls (app.js silentTrack, made for Windows) is not played. The app
+   publishes what plays itself (NativeApi.nowPlaying), and a sound started here began an audio session in this web view, which
+   interrupted the hidden YouTube Music page's: its next song stayed paused, or a song stopped. */
+if (window.Capacitor?.getPlatform?.() === 'ios') window.silentTrack = () => ({ play: () => Promise.resolve(), pause() {} });
+
 /* Skins: Android's file picker only offers the file types it knows, and it doesn't know .wsz, so
    skins in Downloads were greyed out. Here it offers every file; Soranix checks the skin itself
    (skinAdd: the name ends in .wsz or .zip, and it's a ZIP). */
